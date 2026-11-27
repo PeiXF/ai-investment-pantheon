@@ -1,0 +1,20 @@
+{
+  "name": "pondux",
+  "interface": {
+    "displayName": "Pondux"
+  },
+  "plugins": [
+    {
+      "name": "pondux",
+      "source": {
+        "source": "local",
+        "path": "./plugins/pondux"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Finance"
+    }
+  ]
+}

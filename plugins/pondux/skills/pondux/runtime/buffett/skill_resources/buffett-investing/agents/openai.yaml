@@ -1,0 +1,4 @@
+interface:
+  display_name: "Pondux · 价值投资研究"
+  short_description: "一站式上市公司投资研究"
+  default_prompt: "用 Pondux 研究我指定的公司。"

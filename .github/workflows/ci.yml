@@ -1,0 +1,55 @@
+name: Test and verify packages
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install test and build dependencies
+        run: |
+          python -m pip install '.[test]' build
+          python -m pip check
+      - name: Verify checked-in Skill and Marketplace distributions
+        run: |
+          python -B scripts/build_codex_skill.py --check
+          python -B scripts/build_codex_marketplace.py --check
+      - name: Build the clean release and verify its installed package
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          python -B scripts/build_release.py --output "$RUNNER_TEMP/pondux-release" --packages "$RUNNER_TEMP/pondux-artifacts"
+          (
+            cd "$RUNNER_TEMP/pondux-release"
+            python -B -m pytest -q -p no:cacheprovider
+            python -B tests/run_offline.py
+          )
+          mkdir "$RUNNER_TEMP/pondux-source"
+          tar -xf "$RUNNER_TEMP"/pondux-artifacts/*.tar.gz -C "$RUNNER_TEMP/pondux-source" --strip-components=1
+          python -B "$RUNNER_TEMP/pondux-source/scripts/build_codex_skill.py" --check
+          python -B "$RUNNER_TEMP/pondux-source/scripts/build_codex_marketplace.py" --check
+          python -m venv "$RUNNER_TEMP/pondux-venv"
+          export PONDUX_DATA_DIR="$RUNNER_TEMP/pondux-data"
+          unset PONDUX_SKILL_ROOT BUFFETT_SKILL_ROOT
+          "$RUNNER_TEMP/pondux-venv/bin/python" -m pip install --no-deps "$RUNNER_TEMP"/pondux-artifacts/*.whl
+          cd "$RUNNER_TEMP"
+          "$RUNNER_TEMP/pondux-venv/bin/pondux" doctor
+          "$RUNNER_TEMP/pondux-venv/bin/buffett" doctor
+          "$RUNNER_TEMP/pondux-venv/bin/python" -m pondux doctor
+          "$RUNNER_TEMP/pondux-venv/bin/pondux" value "$RUNNER_TEMP/pondux-release/tests/fixtures/dcf-single.json"

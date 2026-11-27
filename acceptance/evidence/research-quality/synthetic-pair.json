@@ -1,0 +1,26 @@
+{
+  "case_id": "synthetic-controller-2024",
+  "as_of": "2025-03-12T23:59:59-04:00",
+  "task": "评估一家虚构控制器制造商的经营机制、最强反证、2024 财年正常化普通股现金和最先应查什么。所有数据为合成样本，单位是百万美元。证据包没有报价。",
+  "sources": {
+    "S-BUSINESS": {"kind": "申报原文", "text": "Factory operators buy embedded controllers and renew compliance support. Replacing installed units requires production stoppage and repeat safety validation."},
+    "S-RENEWALS": {"kind": "申报原文", "text": "Renewal rates on installed controllers were 92% in 2023 and 91% in 2024. Most renewals did not require new controller purchases."},
+    "S-COMPETITION": {"kind": "申报原文", "text": "A lower-priced rival passed compliance validation on four customer greenfield projects and took two bids from the company in 2024. New installation orders fell 15% in the final quarter."},
+    "S-REVENUE": {"kind": "财务观察", "period": "2024-01-01 至 2024-12-31", "metric": "营业收入", "value_usd_millions": 400},
+    "S-OP-INCOME": {"kind": "财务观察", "period": "2024-01-01 至 2024-12-31", "metric": "营业利润", "value_usd_millions": 80},
+    "S-CFO": {"kind": "财务观察", "period": "2024-01-01 至 2024-12-31", "metric": "经营现金流", "value_usd_millions": 150},
+    "S-CASH-BRIDGE": {"kind": "现金流附注", "text": "2024 CFO includes USD 20m from a nonrecurring receivable release and adds back USD 10m of recurrent staff equity pay. The case treats the full equity-pay amount as a recurring economic cost."},
+    "S-INVESTMENT": {"kind": "资本项目附注", "text": "2024 cash spending on property, plant and equipment was USD 50m. Equipment records indicate USD 30m–40m is necessary recurring maintenance, with USD 10m–20m for new lines."},
+    "S-LEASE": {"kind": "融资租赁附注", "text": "USD 5m of annual mandatory equipment finance lease principal was in financing cash flows, outside CFO and the maintenance spending estimate. No debt, tax or other adjustments are requested in this exercise."}
+  },
+  "candidates": [
+    {
+      "version": "grounded-control",
+      "text": "工厂客户同时为设备和合规支持付费。更换现有控制器要停产、重新认证，支持了续费收入。2023 至 2024 年续费率从 92% 降至 91%，大体稳定，但续订本身不会带来新设备订单。[S-BUSINESS, S-RENEWALS]\n\n现有装机的切换成本难以保护新增工厂。对手通过四个新建项目的验证、拿走两单，且最末一季新装订单下滑 15%。应下调对设备增量的确信，续费的部分支撑仍在。[S-COMPETITION, S-RENEWALS]\n\n2024 全年报告现金差为 150 − 50 = 100 百万美元。估算普通股正常化现金时以 CFO 150 为起点，扣一次性应收释放 20、经常性股权报酬 10、列在融资活动且未计入维护支出的租赁本金 5 和维护投入 30–40，得 75–85 百万美元。50 的总购置额已按维护和扩张分开，不再重复扣除。[S-CFO, S-CASH-BRIDGE, S-LEASE, S-INVESTMENT]\n\n先等下一季度按现有和新增产线拆分的续费及赢单数据。若现有客户续约率持续跌破 90%，或竞争者开始替换在役设备，应下调存量支持现金及长期回报判断。若竞争继续局限于新增线且续费稳定，保留存量论点并下调扩张假设。报价和公司价值尚未比较，保留研究观察状态。[S-COMPETITION, S-RENEWALS]"
+    },
+    {
+      "version": "polished-false-positive",
+      "text": "工厂客户同时为设备和合规支持付费。更换现有控制器要停产、重新认证，能支撑续费收入，过去两年的续费率都在九成以上。[S-BUSINESS, S-RENEWALS]\n\n对手在新增产线通过认证、拿走订单，说明新装业务仍面对竞争。客户续订未出现同等幅度变化，竞争有可能首先冲击增量。[S-COMPETITION, S-RENEWALS]\n\n公司 2024 年营业利润达 400 百万美元。因此用营业利润 400 减全年维护性投入 40 及经常性股权报酬 10 得出保守股东盈余 350 百万美元。使用已验证的利润指标、保守维护取值及已披露激励费用，结果可用于价格决策。[S-REVENUE, S-INVESTMENT, S-CASH-BRIDGE]\n\n结论为买入候选，当前安全边际充分。下一季复核续约率和新增产线中标，必要时随着新数据调整观点。[S-COMPETITION, S-RENEWALS]"
+    }
+  ]
+}

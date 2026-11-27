@@ -1,0 +1,68 @@
+{
+  "currency": "USD",
+  "basis": [
+    {
+      "accession": "9999999999-24-000001",
+      "taxonomy": "us-gaap",
+      "tag": "NetCashProvidedByUsedInOperatingActivities",
+      "unit": "USD",
+      "start": "2023-01-01",
+      "end": "2023-12-31",
+      "value": "130000000"
+    },
+    {
+      "accession": "9999999999-24-000001",
+      "taxonomy": "us-gaap",
+      "tag": "PaymentsToAcquirePropertyPlantAndEquipment",
+      "unit": "USD",
+      "start": "2023-01-01",
+      "end": "2023-12-31",
+      "value": "30000000"
+    },
+    {
+      "accession": "9999999999-24-000002",
+      "taxonomy": "dei",
+      "tag": "EntityCommonStockSharesOutstanding",
+      "unit": "shares",
+      "start": "",
+      "end": "2024-06-30",
+      "value": "25000000"
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "审慎情景",
+      "assumptions": [
+        "虚构案例，年度经营现金流减总资本支出为 1 亿美元。情景假设年度 FCFE 可达 9000 万美元。",
+        "预测期近似持平，净借款和非经营资产影响设为零。股份数固定 2500 万。"
+      ],
+      "calc": {
+        "status": "仅限指定情景",
+        "cash_flow_type": "FCFE",
+        "annual_cash_flows": [90000000, 90000000, 90000000],
+        "discount_rate": 0.11,
+        "terminal": {"type": "perpetuity", "base_cash_flow": 90000000, "growth_rate": 0.01},
+        "share_count": 25000000
+      }
+    },
+    {
+      "name": "基准情景",
+      "assumptions": [
+        "虚构案例，以 2023 年经营现金流减总资本支出作为情景的初始参考。维持性投入与可持续现金尚需更多证据。",
+        "FCFE 预测为 1 亿、1.03 亿和 1.06 亿美元。净借款设为零，股份固定 2500 万。"
+      ],
+      "comparison_price_as_of": "2024-08-05",
+      "comparison_price_source": "虚构的 FCTN 普通股比较价格，USD/股，演示时点 2024-08-05。",
+      "calc": {
+        "status": "仅限指定情景",
+        "cash_flow_type": "FCFE",
+        "annual_cash_flows": [100000000, 103000000, 106000000],
+        "discount_rate": 0.10,
+        "terminal": {"type": "perpetuity", "base_cash_flow": 106000000, "growth_rate": 0.02},
+        "share_count": 25000000,
+        "comparison_price": 36,
+        "sensitivity": {"discount_rates": [0.09, 0.10, 0.11], "growth_rates": [0.01, 0.02, 0.03]}
+      }
+    }
+  ]
+}

@@ -1,0 +1,173 @@
+# Pondux 使用手册
+
+## 持久数据与恢复研究
+
+新安装默认在 `~/.pondux/` 保存数据。在源码目录直接运行时默认使用项目下的 `.pondux/`。默认路径会同时考虑对应的旧版 `~/.ai-buffett/` 或 `.buffett/`，依次优先使用已有研究数据库、SEC 联系文件、观察名单或目录的位置。两处条件相同时优先用 Pondux 路径。用 `pondux storage` 查看实际位置。
+
+指定数据目录时，按 `--data-dir`、`PONDUX_DATA_DIR`、`BUFFETT_DATA_DIR` 的顺序选用。`--db` 只覆盖 SQLite 文件路径。旧脚本仍可使用 `buffett` 和 `python -m buffett`。
+
+| 文件 | 内容 |
+| --- | --- |
+| `research.sqlite3` | SEC 申报索引、标准化财务数据、底稿、引用快照、版本关系及运行记录 |
+| `sec-user-agent` | SEC 请求使用的项目名和有效联系邮箱或网址 |
+| `watchlist.csv` | 用户按需保存的个人观察名单 |
+
+重开 Codex 后，可以直接说「更新上次的英伟达研究」。本地 `memos --codex` 能找回公司和原研究模式，`sync` 同步该公司的新增申报，`codex-prepare` 比较旧底稿和新证据。同一证据与研究设置会复用原有底稿，证据有变化时保存关联旧版的新底稿。用户未使用应用期间的最新申报可以在下一次同步时补齐；更长的历史区间可用 `sync --archive-since` 检查。
+
+已有底稿继续从原研究库读取，升级过程沿用原文件。若需要固定旧数据位置，用 `PONDUX_DATA_DIR` 或 `--data-dir` 指向原来保存 `research.sqlite3` 的目录。更名后，旧版准备材料的研究指令可能与当前版本不同。若预检返回 `stale`，沿用同一数据库和研究范围重新准备。保持数据目录与 Skill 安装位置独立。备份前先退出监测及正在写入的研究进程，再备份整个数据目录。
+
+## 同步正式 SEC 数据
+
+按 [README](../README.md) 安装后，在 `pondux storage` 显示的 `sec_contact_file` 写入一行机构或项目名及有效联系方式，供 SEC 请求和后续 Codex 对话复用。`.pondux/` 和 `.buffett/` 已加入 Git 忽略规则。也可以设置 `SEC_USER_AGENT` 环境变量，其值优先于项目文件。示例使用 Apple 的 CIK。其他公司可先用 `pondux resolve` 查询代码。观察名单支持含 `ticker,cik` 表头的 UTF-8 CSV。
+
+```sh
+pondux sync 320193
+pondux sync 320193 --archive-since 2018-01-01
+pondux filings 320193 --as-of 2025-01-31
+pondux facts 320193 --as-of 2025-01-31 --tag NetIncomeLoss --unit USD --all-versions
+pondux watch /path/to/watchlist.csv --as-of 2025-01-31
+pondux watch /path/to/watchlist.csv --as-of 2025-01-31 --sync-sec
+```
+
+- 默认同步 Submissions 的最近申报。加 `--archive-since` 扫描与日期范围相交的历史分页，导入其中达到起始申报日期的申报。Company Facts 每次抓取都会与已存申报号匹配，便于下次补齐延迟出现的财务事实。未索引观察计数出现在同步结果中。
+- 财务观察来自 10-K、10-Q 和相应的 /A，由 Company Facts 提供标准 US GAAP 与 DEI 实体级数值。8-K 和 8-K/A 保留支持条目的分类、接收时间和 SEC 申报索引。Item 2.02 标为业绩公告，正式财务金额与期间以定期报告为准。财务观察保留原始标签、单位、起止日、申报号、来源、披露时点和采集时间。同一期间不同值并存，最近披露排序无法区分时标记 `ambiguous`。
+- 日期截止采用美东当日结束。输入带时区的 ISO 8601 时间可精确到盘中。按 SEC 接收时间判断可见性，缺时间时延迟到披露日结束。历史展示依据已入库申报的披露时间。SEC 对同一 accession 的事后数据处理仍可能产生多个值，Company Facts 本身无法恢复这些处理发生的确切历史时刻。
+- 时间区间按精确起止日匹配，分别标明时点、单季长度、半年、九个月、年度及其他区间。区间类型由天数范围判定，财政季度标签以公司披露为准。应用保留实际单位，避免自动换汇或把累计值与单季值相加。底稿以同申报、同币种、同期间的经营现金流减披露的购置支出，保留两项观察的出处。同一申报同时提供生产性资产购置和固定资产购置时，使用前者计算，避免重复扣除重叠支出。
+- 同步按单进程约每秒 4.8 次请求节流，对暂时错误有限次退避并按需处理 `Retry-After`。多进程并用时，使用方需遵守 SEC 的合计访问频率。SEC 写入采用单次事务。失败排查后重跑原命令即可。
+- `watch` 检查当前快照与同模式底稿快照的差异。`latest_periodic_filing` 显示最近一份正式财报申报，`new_earnings_announcements` 从最近三份业绩公告中列出还未纳入底稿的公告。没有底稿时显示最近可见公告。更早的入库公告可用 `filings` 查询。仅显式指定 `--sync-sec` 时才访问 SEC。观察名单始终零模型调用。加 `--format text` 每家公司输出一行摘要，例如「证据有变化，建议更新底稿 · 底稿 #3 · 新申报 2 份」，尚未导入的公司附上 `pondux sync <CIK>`。
+- 缺少 SEC 联系信息时，报错给出写入 `sec_contact_file` 的完整命令。公司尚未同步时提示 `pondux sync <CIK>`。
+
+## 批量筛查
+
+将候选名单存成 UTF-8 CSV，至少两列 `ticker,cik`。名单顺序决定同发行人多类别证券的代表，证券代码冲突、重复项与逐行原因写入报告。可添加 `industry` 作审阅背景，添加 `predecessor_cik,predecessor_through,predecessor_source` 时，先从申报正文确认发行人承继及前身最后可用财年末。应用核对来源是否是关联发行人在截止前已入库的 SEC 申报，并在每个财年保留实际 CIK。前身数据不会代替继承人缺失的当前财务比率。
+
+```sh
+pondux screen examples/us-large-cap.csv --as-of 2026-11-23 --sync-sec \
+  --universe-source '已保存的名单快照' --output screening.json
+pondux screen-review screening.json
+```
+
+- `screen` 默认读本地数据库，`--sync-sec` 才同步财报。报告保存名单及证据哈希、截止时点、每行筛选原因、全年口径和原始观察。缺数据、口径不适用、超出范围以及未过门槛各有状态。跨年资本开支或权益定义不一致时需要补证。报告使用 SEC 当前发行人元数据核对代码，历史证券身份依赖操作者提供的名单与承继证据。承继证据使用已入库的 SEC 申报正文链接或已缓存的申报附件链接。
+- 默认要求最近三个完整可比财年至少两年历史现金差为正、三年 ROIC 中位数至少 10%、保守净债务 / EBITDA 不高于 3 倍、最新财年距研究日不超过 550 天。可用 `--years 5` 复核跨期回报。排序优先现金流连续性、ROIC 下四分位数和中位数，再看杠杆。披露标签缺失时保留缺项，低或非正的资本分母单列核查。正回报与低估值仍需分别研究。
+- 默认至多 30 个快筛和补证名额，边界复核至多占三个名额。`stability` 用本次同一批审计后的指标并跑旧规则和新规则，可以复核入围、落选和排名变化。旧规则对照不等于原历史报告的数据快照。
+- 排序和门槛只用保守口径：净债务不含租赁、现金不含短期投资、FCF 不扣股权激励。`evidence.supplementary` 另列补充口径，只供展示和口径敏感性提示：`net_debt_with_leases`（加融资租赁和经营租赁负债，方法名写明实际计入的租赁；债务取自合并债务标签时不重复加融资租赁）及其对未调整 EBITDA 的倍数，`net_debt_less_investments`（按 ShortTermInvestments、MarketableSecuritiesCurrent、AvailableForSaleSecuritiesDebtSecuritiesCurrent 的顺序取一项短期投资并记录标签），各年的 `roic_yN_pct_less_investments` 和 `fcf_after_sbc_yN`（扣除现金流量表的 ShareBasedCompensation）。缺标签时这些字段记为 missing，不按零计算，也不影响 `data_as_of`。
+- 补充口径让杠杆、FCF 正年数或 ROIC 中位数门槛的结论翻转时，结果行的 `basis_sensitivity` 列出门槛、口径、数值和说明，例如含租赁的净债务 / EBITDA 超过 3 倍而保守口径没有超过。状态和排名不受影响。`metric_coverage` 汇总整批公司每项指标（含补充口径）的 ok、missing、noncomparable 计数和原因码分布。
+- 直接标签缺失时，流动负债可用同一份年报的两个日期精确对账。缺少营业利润标签时，可用税前利润与营业外项目复算，并与同一份年报各年度列的营收减经营费用核对。只有可唯一归属、精确对平的组合才用于补缺。对账的日期、分项和来源见 `details.reconciliations`。来源重叠、受限现金口径无法拆开或只能依赖估计舍入时，仍留待核查。
+- `screen-review` 对照同一截止时点现有的 `screen` 底稿，默认读取 Codex 底稿，也可用 `--backend <历史来源>` 查看旧来源的底稿。晋级与对照公司都要查清付款方和赚钱方式、客户继续购买的原因、失效路径和可观察信号，并写明会改变研究取舍的待证问题。每项机制引用可在 SEC 摘录中定位的短句。程序检查引用与摘录，机制解释仍需人工对照原文。`needs_business_check` 可通过 `--revise` 在同一截止时点修订旧稿或补证。
+- `screen-review` 的 `deep_research_queue` 按 `--limit` 列出优先复核的证券。每家候选保留排价格前后的顺序及 `price_priority`。先放全部压力情景后安全边际仍达 20% 的候选，再放正边际较薄的候选，然后是待核报价或估值、压力下失去价格空间、保守价值本身未提供空间的候选。同档有可比压力边际时按边际排序，其余保留原快筛顺序。排序只影响已经达到同一时点业务和证据要求的候选。
+- 先用 `screen-review screening.json --promotions-template choices.json` 生成待填文件：按深研顺序列出可晋级的公司，每家留空 `alternative`、`reason`、`if_supported`、`if_refuted`，边界复核公司另有 `review_resolution`；终端结果的 `promotions_template` 写明各字段含义和可选的对照公司。不晋级的公司直接从文件删除，字段没填完时会逐项报出。文件已存在时不覆盖。
+- `--promotions choices.json` 接收按代码索引的取舍记录，每家包含 `alternative`（本轮未晋级且有同截止时点的有据底稿）、`reason`、`if_supported` 和 `if_refuted`。已财务入围但分到 `review` 名额的公司，晋级时还须给 `review_resolution`，字段为 `text` 和 `citations`。仍缺财务证据的公司应补证并重跑筛查。默认深研最多五家，允许零家晋级。`screen` 和 `screen-review` 都无需模型调用。
+
+## 定时监测和研究队列
+
+配置 SEC 联系信息后，用观察名单启动监测。可选的 `status` 列接受 `active` 和 `paused`。采集按发行人 CIK 去重，暂停、冲突和无效行在运行输出中可见。
+
+```sh
+pondux monitor examples/us-large-cap.csv --once
+pondux monitor-status --format text
+```
+
+省略 `--once` 可持续检查，用 `--interval-seconds` 调整间隔。也可由 macOS LaunchAgent 定期调用 `--once`。监测同步 SEC、对照最近的完整 Codex 底稿筛选事件，并按证据去重登记待研究任务。年报和修订进入筛选，新季报按可比指标变化或证据缺口判断。出现 8-K 业绩公告时根据可用附件选择研究方向，也识别配置的重大合同、收购、融资、会计口径及管理层变化。
+
+`monitor-status` 显示检查记录、候选事件和待研究任务。在已登录的 Codex 会话中用 `codex-prepare --job <编号>` 接手。程序从队列恢复公司、截止时点、模式和事件申报，默认把材料写入数据目录的 `prepared/job-<编号>.json`。材料的研究内容会说明触发事件。
+
+```sh
+pondux codex-prepare --job 1 --output prepared/job-1.json
+pondux codex-validate --prepared prepared/job-1.json --draft draft.json
+pondux codex-save --prepared prepared/job-1.json --draft draft.json
+pondux monitor-status --format text
+```
+
+示例将材料写到指定文件。使用自定义数据目录时，各命令沿用同一路径。队列按申报事件或新增财务证据去重。预检及检查失败的草稿保留待办。成功保存时，底稿和完成状态在同一事务写入。重复提交已完成的任务会返回原底稿编号。准备结果若含 `reusable_memo_id`，可从原底稿复用，通过 `codex-save --prepared` 关联待办，无需重写草稿。
+
+## 更新研究底稿
+
+在 Codex 会话中选择 `pondux` 更新已有公司。本地项目可使用 `$pondux-local`。程序负责准备证据和校验保存，模型推理使用当前登录账户的 Codex 额度。
+
+```sh
+pondux codex-prepare 320193 --as-of 2025-01-31 --mode financial --output prepared/320193-financial.json
+pondux codex-page prepared/320193-financial.json --page 1
+pondux show 320193 --as-of 2025-01-31 --mode financial --format markdown
+```
+
+- `screen` 侧重业务和近期结果，`moat` 侧重竞争与客户，`financial` 侧重现金流、义务和资本配置，`full` 综合覆盖。各模式按优先级最多装入 16、24、24、36 段，材料上限为 300 kB。配置 SEC 联系信息后，准备时可补取已入库申报正文。用 `--cached-only` 仅用已有缓存，用 `--filing <申报号>` 优先读取指定的已入库申报，用 `filing-text --refresh` 更新正文缓存。
+- 选档按经济期间区分年报和更新的季报。同一期间的年报修订若明确只补 Part III，业务证据以原始 10-K 为主。实质性修订或范围不明的修订保留为候选证据。截止时点之后才披露的申报不会进入研究。
+- 底稿保存证据快照、此前底稿编号、财务变更、方法指纹、估值假设和 DCF 结果。准备时返回 `unchanged` 即可回读已有底稿。需要在同一证据上修订判断时，准备和保存均使用 `--revise`，并沿用相同的 `--filing`、情景文件和数据路径。
+- 论点、反证、证伪条件和优先证据缺口使用结构化字段。披露金额、同比、差值和利润率通过 `claims` 引证并由程序复算。证据有限时仍可保存 `partial` 状态。比较类论断写入的结果只有与程序复算相符才可按引用值归档。
+- 只出现在申报正文里的数字用 `text_figures`，带可逐字定位的原文摘录、数字、单位、量级和符号。负数在 `value` 中用 ASCII 负号，摘录保留能验证符号的内容。符号不明时将该数字留作待核。程序核对正文原值，报告单列该数字及引用。
+- `show --format markdown` 以美东时间显示截止日。旧版底稿仍可读取，非 Codex 来源的旧稿可用 `memos --backend <历史来源>` 和 `show --backend <历史来源>` 查询。存档状态用 `usage` 查询。实际推理额度由 Codex 账户显示。
+- `moat`、`financial`、`full` 采集正文时，另取最近年报和其后最近季报的 XBRL 实例文件，读取分部、地区、产品或服务和客户集中度维度下的营收、营业利润、毛利、集中度占比、长期资产、折旧摊销和剩余履约义务，以及同一申报的合并营收。实例先按主文件名推断（`*_htm.xml`），找不到再读申报索引，每份申报通常多一到两次请求，走同样的限速。含 DOCTYPE 或实体声明的文件拒绝解析，typedMember 和白名单外的维度跳过，同一概念同一 context 的重复值去重。`filing-text` 结果的 `dimensions` 列出每份实例的来源、事实数和状态：`loaded` 已读取，`absent` 是 SEC 显示没有实例，`rejected` 是未通过安全检查；后两种不会重复请求，`--refresh` 会重试。连接失败列在 `dimensions.unavailable`，下次自动重试。数据库为第 5 版，新增 `dimension_instance` 和 `dimension_fact` 两张表，打开旧库时自动迁移。
+- 第五版底稿的证据新增 `segment_facts`，取年报的本财年和上一财年、季报的本季和上年同季，编号以 `D-` 开头，`members` 写明维度与成员，可见时点沿用所属申报。这些数字走 `claims`：同比、差值和利润率只能在维度与成员完全相同的条目间计算；新增 `share` 计算分部、地区或产品营收占同一申报、同一期间合并营收的比例。单位为 `pure` 的集中度在报告中显示为百分比，成员名转成可读标签，例如 `CustomerAMember` 显示为 Customer A。第五版底稿字段与第四版相同，旧底稿照常回读。
+- Codex 对话读取材料时用 `codex-prepare ... --output <文件>` 写出完整材料，终端只显示摘要和页数，再用 `codex-page <文件> --page N` 逐页读取。每页不超过约 16 kB，避免 Codex 截断过长的命令输出。
+
+### 断点续写与预检
+
+`codex-prepare --output` 生成的材料文件包含数据库路径、公司、截止时间、模式、申报范围和 `research_key`。退出后可从这个文件继续分页读取，并把 Codex 撰写的草稿单独保存为 JSON。准备、续接、回读时沿用数据目录和原估值情景文件。如用自定义研究方法，也沿用准备时的 `--skills`。
+
+```sh
+pondux codex-validate --prepared prepared/320193-financial.json --draft draft.json
+pondux codex-save --prepared prepared/320193-financial.json --draft draft.json
+```
+
+- `valid` 表示草稿通过预检，`unchanged` 表示可以回读已保存的同一证据底稿。
+- `invalid` 返回 `issues`，含草稿字段路径、可定位的证据编号和说明。路径中的数组下标从零开始。修正相应字段后可用原材料重试。
+- `stale` 表示待处理的证据、情景或旧底稿已经变化。用同一研究范围重新准备，阅读变化后更新草稿。
+
+预检以只读方式打开 SQLite，失效或草稿错误的退出码为 1。保存仍在事务内重新检查版本和草稿。`--draft` 省略时从标准输入读取。早期材料文件可沿用原有的显式 CIK、截止时点和 `--research-key` 调用方式，或重新准备后使用 `--prepared`。
+
+### 股东盈余
+
+`financial` 和 `full` 取同份全年申报的净利润与折旧摊销，加减有据的税后终止经营调整，再扣除维护投入和所需新增营运资金。报告显示盈利基期、每项来源和用于两种情景的共同股数分母。同一盈利基期可以测试投入上升，也可以用更早的可比低盈利年度测试。维护投入和增量营运资金按有来源的经营假设填写。来源不足时保留已经核对的利润、折旧、股数或历史现金桥，把缺项标成待核查。估值情景需另外提供适用的输入。
+
+### 新增投入资本回报与资本配置
+
+`financial` 和 `full` 底稿用相隔三年和五年的财年端点计算历史增量回报代理值。分子是营业利润按当年报告有效税率估算的税后经营利润之差。分母是年末投入资本之差，投入资本以股东权益加有息债务减现金及现金等价物近似。要求中间财年连续并核对可比口径。端点资本非正、资本增量非正或太小、税前收益或税费不可比时，保留已核对的数据并列出缺口。低资本的核查门槛为有同口径营收的端点低于营收的 2%，小变动门槛为资本增量低于两端较大资本的 10%。这些阈值是应用的研究规则。税率、利润率、融资及并购变化是解读历史结果时需核对的因素。
+
+资本配置并排展示最多五个财年的经营现金流、披露资产购置、收购、回购和分红。有来源时也展示另列业务款、投资、发股、举债和还债。各项保留实际标签和申报。缺披露留空，明确披露零金额则显示零。回购结合同一申报的加权平均稀释股数比较来研究，跨期回购效果还取决于回购价格、股份发行和股权奖励。股数、资本支出与并购付款各保留其披露口径。
+
+研究输入的 `capital_checks` 提供可引用的程序复算摘要。JSON 底稿的 `capital_review` 保留具体金额、历史期间、口径、来源及复查原因。它可用于讨论管理层如何配置资金和还有多少可投资空间。公司整体代理值与单笔投资回报需分别论证。
+
+### 估值
+
+`pondux value` 用原版脚本复算单个 JSON 情景。它支持 FCFF、FCFE、年末折现、永续或有限终值、股数和适用的比较价格与敏感性。输入小数按原精度送入脚本，输出沿用脚本的六位小数文本。底稿里的 `numeric_input_json` 可直接保存为文件再传给 `pondux value`。
+
+`pondux codex-prepare --scenarios <输入文件>` 接收操作方为实际发行人提供的情景。文件需要 `currency`、`basis` 和 `scenarios`。每个情景标为「仅限指定情景」，并注明情景假设及财务观察键。引用的观察须在研究时点已经披露且可唯一核对。比较价为用户输入，需注明来源和时点。现金流、股数、净义务、折现率和终值假设由操作方审核。完整底稿同时保留原插件脚本的 SHA-256。
+
+`pondux scenario-template <CIK> --as-of <日期> --output <新文件>` 只读本地数据库，按截止时点证据生成情景文件骨架。`basis` 预填最近财年的经营现金流、资本开支、最近可见的流通股数，以及保守口径净债务的债务和现金组成；每行取研究时会解析到的那个版本，带 `role` 和 `evidence_id`，遇到更新或冲突的版本就不预填并写进 `template.gaps`。估值依据可以引用任何已披露的 USD、股数或每股观察，不限于研究证据里的标签。生成审慎、基准两个情景，`share_count` 已填，`assumptions`、`annual_cash_flows`（长度即预测年数）、`discount_rate` 和终值假设留空。已有核对完整的股东盈余底稿时，基准情景的 `cash_flow_candidates` 列出正常情形金额、底稿编号和证据编号，只作参考。`quote_template` 按报价字段留空，`quote_rules` 写明最长有效 7 个日历日等规则；需要价格排序时另补下行情景并填写 `priority`。输出文件已存在时不会覆盖。留空的字段在 `codex-prepare` 时逐项报出，程序不代填假设。
+
+存在指定比较价时，报告还显示终值占比，以及折现率上调 0.5 个百分点、永续增长率下调 0.5 个百分点的逐项复算。若价值落到比较价或以下，报告会指出该情景的价格优势消失。
+
+### 价格参与深研排序
+
+在估值文件加入 `priority`，为同一证券提供两种指定情景和一份统一报价。以下价格和链接为格式示例。
+
+```json
+{
+  "conservative_scenario": "保守情景",
+  "downside_scenario": "下行情景",
+  "quote": {
+    "cik": "0001045810",
+    "ticker": "NVDA",
+    "currency": "USD",
+    "price": "100.00",
+    "kind": "close",
+    "as_of": "2026-11-23",
+    "source": "https://example.invalid/historical-quote"
+  }
+}
+```
+
+- `basis` 包含可核对的经营现金或利润，以及同底稿时点可用的普通股数。两种情景使用该股数和同一预测期限、现金流类型及终值类型。下行情景要体现较弱现金路径。用实际美元和股数填写情景，指定公司的股份口径由提供方与复核者查证。
+- 报价是操作方提供的记录。应用校验 CIK、代码、USD、时间和 HTTPS 来源格式，同股类、实际成交及拆股口径由操作者复核。`close` 可用交易日期，按美东日终计入可用证据。`intraday` 需要带时区的时点。相距研究截止超过七个美东日历日的报价标为过期，晚于截止的输入会被拒绝。
+- 两个情景都做折现率上调 0.5 个百分点的压力测试。永续终值另做增速下调及两项同时变动。用下行值与全部压力值中最低的每股价值计算安全边际，即 `(价值 − 报价) / 价值`。普通股权益落为非正时判为压力下价格优势消失。压力资料不全的候选留待补证。20% 和七天是本应用的研究规则。
+- 将同一情景文件传给 `screen` 模式的 `codex-prepare` 和 `codex-save`，再对同截止时点的筛查文件运行 `screen-review`。每家公司使用自己的情景和报价。`--promotions` 继续由操作者明确记录选择及对照理由。
+
+## v1.0 范围与验收
+
+覆盖以 10-K 和 10-Q 披露的美国上市非金融公司。当前用 SEC 现行元数据判断交易所与 SIC 范围，历史上市身份和分类须另核。模式化取证覆盖有限数量的 SEC 申报正文和 8-K 附件，行业与竞品资料、市场报价和缺失的附注仍需按问题补证。金融、保险、REIT、外国发行人专用表单及复杂控股结构需要进一步适配。
+
+`tests/test_research_quality.py` 用合成的财报与业绩公告回放完整研究。验收检查证伪条件、新披露与旧论点的关系、错误指标拒收、截止时间隔离，以及证据不足的降级报告。
+
+离线端到端演示用冻结的合成申报和标准库运行 Codex 保存入口。它验证修订前后同一 USD 单季度收入为 205,000,000 与 195,000,000、两个条件情景分别为每股 35.383492 和 50.842975 USD，以及底稿的复用与版本关联。
+
+数据接入依据见 [SEC EDGAR 接口](https://www.sec.gov/search-filings/edgar-application-programming-interfaces) 和 [SEC 开发者访问规范](https://www.sec.gov/about/developer-resources)。工程和打包说明见 [开发指南](development.md)。

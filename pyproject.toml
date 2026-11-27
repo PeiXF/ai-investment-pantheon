@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools==80.9.0", "wheel==0.45.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pondux"
+version = "1.0.0"
+description = "Evidence-based research on US non-financial companies in Codex"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest==8.4.2"]
+
+[project.scripts]
+pondux = "buffett.cli:main"
+buffett = "buffett.cli:main"
+
+[project.urls]
+Repository = "https://github.com/PeiXF/pondux"
+
+[tool.setuptools]
+include-package-data = false
+
+[tool.setuptools.packages.find]
+include = ["pondux", "buffett", "buffett.*"]
+namespaces = false
+
+[tool.setuptools.package-data]
+buffett = [
+    "skill_resources/*/SKILL.md",
+    "skill_resources/*/agents/*.yaml",
+    "skill_resources/*/assets/*.csv",
+    "skill_resources/*/assets/*.md",
+    "skill_resources/*/references/*.md",
+    "skill_resources/*/scripts/*.py",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

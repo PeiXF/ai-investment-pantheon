@@ -1,0 +1,152 @@
+"""Generate or check the repository's Codex and Claude Code marketplaces."""
+
+import argparse
+import json
+import re
+from pathlib import Path
+
+from build_codex_skill import DISPLAY_NAME, NAME, ROOT, release_files
+
+
+DESCRIPTION = "Evidence-based research and valuation for US non-financial companies."
+SHORT_DESCRIPTION = "Evidence-based stock research"
+REPOSITORY = "https://github.com/PeiXF/pondux"
+CATEGORY = "Finance"
+SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
+MARKETPLACE = Path(".agents/plugins/marketplace.json")
+CLAUDE_MARKETPLACE = Path(".claude-plugin/marketplace.json")
+PLUGIN = Path("plugins") / NAME
+METHODS = ("buffett-investing", "business-moat", "financial-forensics", "intrinsic-valuation")
+RESOURCE_TYPES = {"agents": {".yaml"}, "assets": {".csv", ".md"}, "references": {".md"}, "scripts": {".py"}}
+PRIVATE_PART = re.compile(r"(?:^\.|^__pycache__$|(?:^|[-_])(?:credentials?|secrets?|api[-_]?keys?)(?:$|[-_.]))", re.I)
+PRIVATE_CONTENT = re.compile(
+    rb"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----|\b(?:sk-(?:proj-|ant-)?[A-Za-z0-9_-]{24,}"
+    rb"|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|(?:AKIA|ASIA)[A-Z0-9]{16})\b"
+    rb"|/(?:Users|home)/[^/\s]+/|\x00"
+)
+
+
+def json_bytes(data):
+    return (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def plugin_version():
+    source = read_source(ROOT / "buffett/skills.py").decode("utf-8")
+    versions = re.findall(r'^PLUGIN_VERSION\s*=\s*"((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))"\s*$',
+                          source, re.M)
+    if len(versions) != 1:
+        raise ValueError("buffett/skills.py must specify one major.minor.patch PLUGIN_VERSION")
+    return versions[0]
+
+
+def read_source(path):
+    relative = path.relative_to(ROOT)
+    if any((ROOT / item).is_symlink() for item in (relative, *relative.parents)) or not path.is_file():
+        raise ValueError(f"Expected a regular source file: {relative}")
+    if any(PRIVATE_PART.search(part) for part in relative.parts if part != ".agents"):
+        raise ValueError(f"Private or hidden source path: {relative}")
+    data = path.read_bytes()
+    if PRIVATE_CONTENT.search(data):
+        raise ValueError(f"Potential credential, local path, or binary file: {relative}")
+    return data
+
+
+def release_files_for_marketplace():
+    version = plugin_version()
+    interface = {"displayName": DISPLAY_NAME, "shortDescription": SHORT_DESCRIPTION, "category": CATEGORY}
+    identity = {"name": NAME, "version": version, "description": DESCRIPTION}
+    plugin_source = f"./{PLUGIN.as_posix()}"
+    files = {
+        MARKETPLACE: json_bytes({
+            "name": NAME,
+            "interface": {"displayName": DISPLAY_NAME},
+            "plugins": [{
+                "name": NAME,
+                "source": {"source": "local", "path": plugin_source},
+                "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"},
+                "category": CATEGORY,
+            }],
+        }),
+        PLUGIN / "plugin.json": json_bytes({
+            "$schema": SCHEMA, **identity, "repository": REPOSITORY,
+            "extensions": {"com.openai": {"interface": interface}},
+        }),
+        PLUGIN / ".codex-plugin/plugin.json": json_bytes({
+            **identity, "skills": "./skills/", "interface": interface,
+        }),
+        CLAUDE_MARKETPLACE: json_bytes({
+            "name": NAME,
+            "owner": {"name": DISPLAY_NAME},
+            "description": DESCRIPTION,
+            "plugins": [{"name": NAME, "source": plugin_source}],
+        }),
+        PLUGIN / ".claude-plugin/plugin.json": json_bytes({
+            **identity, "displayName": DISPLAY_NAME, "author": {"name": DISPLAY_NAME},
+        }),
+    }
+    for path in (ROOT / "buffett").rglob("*"):
+        if path.is_symlink():
+            raise ValueError(f"Symbolic link in runtime source: {path.relative_to(ROOT)}")
+
+    resources = ROOT / "buffett/skill_resources"
+    skill_root = PLUGIN / "skills"
+    core, *specialists = METHODS
+    for name in METHODS:
+        source = resources / name
+        entry = Path("SKILL.md")
+        method_files = {entry: read_source(source / entry)}
+        for path in sorted(source.rglob("*")):
+            relative = path.relative_to(source)
+            allowed = RESOURCE_TYPES.get(relative.parts[0], ())
+            if path.is_file() and path.suffix in allowed:
+                method_files[relative] = read_source(path)
+        destinations = [skill_root / name]
+        if name in specialists:
+            destinations.append(skill_root / core / "references/specialists" / name)
+        for target in destinations:
+            files.update({target / path: data for path, data in method_files.items()})
+
+    agent = skill_root / NAME
+    files.update({agent / path: data for path, data in release_files(read_source).items()})
+    return files
+
+
+def check_output_paths(root, files):
+    directories = {parent for name in files for parent in name.parents}
+    for relative in sorted(directories):
+        path = root / relative
+        if path.is_symlink() or (path.exists() and not path.is_dir()):
+            raise ValueError(f"Expected a real directory: {path}")
+    for path in (root / PLUGIN).rglob("*"):
+        relative = path.relative_to(root)
+        if relative not in directories and relative not in files:
+            raise ValueError(f"Unexpected path in the plugin distribution: {relative}")
+    for relative in files:
+        path = root / relative
+        if path.is_symlink() or (path.exists() and not path.is_file()):
+            raise ValueError(f"Expected a regular distribution file: {path}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, default=ROOT, help="Marketplace root directory")
+    parser.add_argument("--check", action="store_true", help="Verify the release files without writing")
+    args = parser.parse_args()
+    try:
+        files = release_files_for_marketplace()
+        check_output_paths(args.output, files)
+        stale = [name for name, data in files.items() if not (args.output / name).is_file()
+                 or (args.output / name).read_bytes() != data]
+        if args.check and stale:
+            raise ValueError("Regenerate the marketplace release: " + ", ".join(map(str, sorted(stale))))
+        for name in stale:
+            path = args.output / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(files[name])
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+    print(f"{DISPLAY_NAME} Codex and Claude Code marketplaces: {len(files)} files")
+
+
+if __name__ == "__main__":
+    main()

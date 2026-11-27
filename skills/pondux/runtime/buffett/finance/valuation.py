@@ -1,0 +1,166 @@
+import hashlib
+import json
+import subprocess
+import sys
+from decimal import Decimal, InvalidOperation
+
+from ..edgar.facts import CFO
+from .price_priority import assess as assess_priority, normalize_priority
+from .scenario_template import missing_fields
+from ..edgar.sec import cutoff_time
+from ..skills import DCF_SCRIPT, VALUATION
+
+
+def scenario_json(value):
+    """Preserve explicit decimal inputs when feeding the plugin JSON contract."""
+    if isinstance(value, Decimal):
+        if not value.is_finite():
+            raise ValueError("估值参数必须是有限数字")
+        return str(value)
+    if isinstance(value, dict):
+        return "{" + ",".join(json.dumps(key) + ":" + scenario_json(item)
+                              for key, item in sorted(value.items())) + "}"
+    if isinstance(value, list):
+        return "[" + ",".join(map(scenario_json, value)) + "]"
+    return json.dumps(value, ensure_ascii=False, allow_nan=False)
+
+
+def calculate(skills, scenario):
+    if not isinstance(scenario, dict) or scenario.get("status") not in {"可用于估值", "仅限指定情景"}:
+        raise ValueError("DCF 需要可用于估值或仅限指定情景的输入。请先处理关键缺口。")
+    skills.bundle(VALUATION, [])
+    script = skills.path(VALUATION, DCF_SCRIPT)
+    script_hash = hashlib.sha256(script.read_bytes()).hexdigest()
+    payload = scenario_json(scenario)
+    try:
+        completed = subprocess.run(
+            [sys.executable, "-I", "-B", "-X", "utf8", str(script)],
+            input=payload, capture_output=True, encoding="utf-8", env={}, timeout=10, check=False,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise ValueError("DCF 脚本超时") from error
+    if completed.returncode:
+        raise ValueError(f"DCF 输入校验失败：{completed.stderr.strip()}")
+    return {
+        "inputs": {**json.loads(payload, parse_float=str)},
+        "numeric_input_json": payload,
+        "result": json.loads(completed.stdout),
+        "calculator_sha256": script_hash,
+    }
+
+
+def price_stress(skills, calc, base, *, joint=False):
+    """Recalculate fixed stresses against the same common-equity comparison price."""
+    original_value = base["result"].get("value_per_share")
+    if "comparison_price" not in calc or (original_value is None and not joint):
+        return []
+    step = Decimal("0.005")
+    rate = Decimal(str(calc["discount_rate"]))
+    terminal = calc["terminal"]
+    cases = []
+    if terminal["type"] == "perpetuity":
+        growth = Decimal(str(terminal["growth_rate"]))
+        growth_rates = [growth] + ([growth - step] if growth - step > -1 else [])
+        sensitivity = {"discount_rates": [rate, rate + step], "growth_rates": growth_rates}
+        stress = calculate(skills, {**calc, "sensitivity": sensitivity})["result"]["sensitivity"]["rows"]
+        cases = [("discount_rate_up", "折现率上调 0.5 个百分点", stress[1]["values"][0])]
+        if len(growth_rates) == 2:
+            cases.append(("terminal_growth_down", "终值增速下调 0.5 个百分点", stress[0]["values"][1]))
+            if joint:
+                cases.append(("discount_rate_and_terminal_growth", "折现率上调且终值增速下调各 0.5 个百分点",
+                              stress[1]["values"][1]))
+    else:
+        stressed = calculate(skills, {**calc, "discount_rate": rate + step})["result"]
+        cases.append(("discount_rate_up", "折现率上调 0.5 个百分点", stressed["value_per_share"]))
+
+    price = Decimal(str(calc["comparison_price"]))
+    original_above_price = original_value is not None and Decimal(original_value) > price
+    return [{"case": case, "change": label, "value_per_share": value,
+             "status": "nonpositive_equity" if value is None else "ok",
+             "price_advantage_lost": original_above_price and (value is None or price >= Decimal(value))}
+            for case, label, value in cases]
+
+
+def _bind_priority_price(calc, item, quote):
+    if "comparison_price" in calc:
+        try:
+            previous_price = Decimal(str(calc["comparison_price"]))
+        except InvalidOperation as error:
+            raise ValueError("比较价需要和统一报价的价格一致") from error
+        if not previous_price.is_finite() or previous_price != Decimal(quote["price"]):
+            raise ValueError("比较价需要和统一报价的价格一致")
+    if "comparison_price_source" in item and item["comparison_price_source"] != quote["source"]:
+        raise ValueError("指定深研情景须使用统一报价的来源")
+    if "comparison_price_as_of" in item:
+        previous_time = item["comparison_price_as_of"]
+        if not isinstance(previous_time, str) or cutoff_time(previous_time) != cutoff_time(quote["as_of"]):
+            raise ValueError("指定深研情景须使用统一报价的时点")
+    return {**calc, "comparison_price": Decimal(quote["price"])}
+
+
+def _priority_share_counts(basis):
+    cash_basis = {CFO, "OperatingIncomeLoss", "NetIncomeLoss"}
+    share_tags = {"EntityCommonStockSharesOutstanding", "CommonStockSharesOutstanding"}
+    counts = {Decimal(row["value"]) for row in basis if row["unit"] == "shares" and not row["start"]
+              and row["tag"] in share_tags and Decimal(row["value"]) > 0}
+    cash = any(row["tag"] in cash_basis and row["unit"] == "USD" and row["start"] for row in basis)
+    if not cash or not counts:
+        raise ValueError("价格排序情景需要经营现金或利润依据，以及可核对的时点普通股数")
+    return counts
+
+
+def plan(skills, spec, evidence, resolve_basis, cutoff, *, cik=None, tickers=()):
+    """Validate human-supplied assumptions and attach point-in-time basis before calculating."""
+    if not isinstance(spec, dict) or spec.get("currency") != "USD":
+        raise ValueError("研究估值需要标明 USD 币种")
+    if gaps := missing_fields(spec):
+        raise ValueError("情景文件尚有待填字段，程序不代填假设：" + "；".join(gaps))
+    base = spec.get("basis")
+    scenarios = spec.get("scenarios")
+    if not isinstance(base, list) or not 1 <= len(base) <= 12:
+        raise ValueError("估值需要 1–12 条财务证据")
+    if not isinstance(scenarios, list) or not 1 <= len(scenarios) <= 5:
+        raise ValueError("需要 1–5 个有明确假设的情景")
+    priority = normalize_priority(spec["priority"], cik=cik, tickers=tickers, cutoff=cutoff) if "priority" in spec else None
+    priority_names = {priority["conservative_scenario"], priority["downside_scenario"]} if priority else set()
+    basis = [resolve_basis(reference, evidence) for reference in base]
+    if len({row["id"] for row in basis}) != len(basis):
+        raise ValueError("估值依据有重复项")
+    share_counts = _priority_share_counts(basis) if priority else set()
+    entries = []
+    seen = set()
+    for item in scenarios:
+        name, assumptions, calc = item["name"], item["assumptions"], item["calc"]
+        if not isinstance(name, str) or not name.strip() or len(name) > 80 or name in seen:
+            raise ValueError("情景名称应唯一，长度为 1–80 字符")
+        if not isinstance(assumptions, list) or not 1 <= len(assumptions) <= 8 or any(
+            not isinstance(note, str) or not note.strip() or len(note) > 600 for note in assumptions
+        ):
+            raise ValueError("每个情景需要明确的现金流、股数与净义务等适用假设")
+        if not isinstance(calc, dict) or calc.get("status") != "仅限指定情景":
+            raise ValueError("底稿中的估值仅支持操作方给定的指定情景")
+        priority_case = name in priority_names
+        price_source, price_as_of = item.get("comparison_price_source"), item.get("comparison_price_as_of")
+        if priority_case:
+            quote = priority["quote"]
+            calc = _bind_priority_price(calc, item, quote)
+            price_source, price_as_of = quote["source"], quote["as_of"]
+        elif "comparison_price" in calc:
+            if not isinstance(price_source, str) or not price_source.strip() or len(price_source) > 300:
+                raise ValueError("比较价格需要说明价格来源、币种和证券")
+            if not isinstance(price_as_of, str) or cutoff_time(price_as_of) > cutoff:
+                raise ValueError("比较价格需要时点，且不得晚于研究截止时间")
+        seen.add(name)
+        evaluated = calculate(skills, calc)
+        if priority_case and Decimal(str(evaluated["inputs"]["share_count"])) not in share_counts:
+            raise ValueError("保守与下行情景的股数都需要对应已核对的时点普通股数")
+        entries.append({"name": name, "assumptions": assumptions,
+                        "comparison_price_source": price_source, "comparison_price_as_of": price_as_of,
+                        "price_stress": price_stress(skills, calc, evaluated, joint=priority_case), **evaluated})
+    if not priority_names <= seen:
+        raise ValueError("深研报价需要指定已经提交的保守与下行情景")
+    result = {"currency": "USD", "basis": basis, "scenarios": entries}
+    if priority:
+        result["priority"] = priority
+        result["price_assessment"] = assess_priority(result, cik=cik, ticker=priority["quote"]["ticker"], cutoff=cutoff)
+    return result

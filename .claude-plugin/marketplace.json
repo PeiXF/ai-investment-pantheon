@@ -1,0 +1,13 @@
+{
+  "name": "pondux",
+  "owner": {
+    "name": "Pondux"
+  },
+  "description": "Evidence-based research and valuation for US non-financial companies.",
+  "plugins": [
+    {
+      "name": "pondux",
+      "source": "./plugins/pondux"
+    }
+  ]
+}

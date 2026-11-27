@@ -1,0 +1,9 @@
+{
+  "status": "仅限指定情景",
+  "cash_flow_type": "FCFE",
+  "annual_cash_flows": [110, 121],
+  "discount_rate": 0.10,
+  "terminal": {"type": "finite", "net_proceeds": 121},
+  "share_count": 10,
+  "comparison_price": 20
+}

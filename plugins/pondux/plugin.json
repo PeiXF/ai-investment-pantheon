@@ -1,0 +1,16 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "pondux",
+  "version": "1.0.0",
+  "description": "Evidence-based research and valuation for US non-financial companies.",
+  "repository": "https://github.com/PeiXF/pondux",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Pondux",
+        "shortDescription": "Evidence-based stock research",
+        "category": "Finance"
+      }
+    }
+  }
+}

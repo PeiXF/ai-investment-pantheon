@@ -1,2 +1,111 @@
-# pondux
-Evidence-based investment research using SEC disclosures.
+# Pondux
+
+[English](README.en.md)
+
+Pondux 基于 SEC EDGAR 披露研究美国非金融上市公司。它从企业如何持续创造现金出发，分析护城河和资本配置，在证据支持时复算情景估值，并保留研究底稿与观察名单历史。
+
+项目提供 Python CLI、一个 Codex 研究入口和四个研究 Skill。研究方法借鉴了伯克希尔股东信中的企业所有者视角。Pondux 为独立项目，与沃伦·巴菲特本人及伯克希尔·哈撒韦无关联，未获其认可或授权。研究结果仅供参考，投资判断由使用者自行作出。
+
+## 安装
+
+| 入口 | 用途 |
+| --- | --- |
+| [Codex Marketplace](#codex-marketplace) | 在已登录的 Codex 会话中查证据、撰写和更新底稿 |
+| [Claude Code Marketplace](#claude-code-marketplace) | 使用四个研究 Skill 和内置 Python 工具 |
+| [Python CLI](#python-cli) | 独立运行 SEC 同步、筛查、估值复算与本地存储 |
+
+正式安装来源是 GitHub 仓库 `PeiXF/pondux`。仓库公开发布后可使用以下命令。运行 Python 工具需要 Python 3.10 或更新版本。 [GitHub 发布仓库](https://github.com/PeiXF/pondux)
+
+### Codex Marketplace
+
+在支持 Marketplace 命令的 Codex CLI 中运行以下命令。
+
+```sh
+codex plugin marketplace add PeiXF/pondux --ref main
+codex plugin add pondux@pondux
+```
+
+也可在 ChatGPT 桌面应用的 Codex 界面中，通过 **Plugins** 添加该 Marketplace 并安装 **Pondux**。可用入口取决于客户端版本和工作区设置。 [Codex 安装、更新和卸载](docs/codex-installation.md)
+
+### Claude Code Marketplace
+
+在终端运行以下命令，然后在新 Claude Code 会话中输入 `/` 查看 `pondux:` 下的入口。
+
+```sh
+claude plugin marketplace add PeiXF/pondux
+claude plugin install pondux@pondux
+claude plugin list
+```
+
+内置 Python 工具可同步 SEC、筛查和复算估值。完整研究底稿由已登录的 Codex 会话撰写。 [Claude Code 插件管理](https://code.claude.com/docs/en/plugins/install)
+
+### Python CLI
+
+在新虚拟环境中从 GitHub 安装。Git 安装需要本机可用的 Git。
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install 'git+https://github.com/PeiXF/pondux.git'
+pondux doctor
+pondux storage
+```
+
+从 `ai-buffett-agent` 升级时，请使用新的虚拟环境，或在原环境先卸载旧包再安装 `pondux`。两个包会安装同名的 `buffett` 入口。发布源码或源码快照也支持本地安装。 [开发与本地安装](docs/development.md#本地开发)
+
+## 在 Codex 中开展研究
+
+在 ChatGPT 桌面应用中用 `@` 或在 Codex CLI 中用 `/skills` 选择 `pondux`，输入「研究英伟达，先查 SEC 披露」。以后选同一入口并输入「更新上次的英伟达研究」，即可读取原底稿并同步新增披露。推理使用当前登录账号的 Codex 额度，Python 负责 SEC 取证、校验、估值复算和存储。
+
+| Skill | 用途 |
+| --- | --- |
+| `buffett-investing` | 公司研究、证据核验、筛查和投资底稿 |
+| `business-moat` | 竞争优势、持续性和反证 |
+| `financial-forensics` | 盈利质量、正常化现金与重大资金义务 |
+| `intrinsic-valuation` | 现金流折现、敏感性与安全边际 |
+
+可将材料和草稿保存到本地后续写。先运行 `codex-validate` 检查字段和引证，再运行 `codex-save` 核对证据版本并保存。 [断点续写与预检](docs/usage.md#断点续写与预检)
+
+## 保存研究结果
+
+新安装默认使用 `~/.pondux/`，在源码目录直接运行时默认使用项目下的 `.pondux/`。既有旧版数据仍可从原目录读取。用 `pondux storage` 查看实际数据位置，或通过 `PONDUX_DATA_DIR` 和 `--data-dir` 指定持久目录。`buffett` 命令和 `BUFFETT_DATA_DIR` 仍可用于旧脚本。 [升级与数据目录优先级](docs/usage.md#持久数据与恢复研究)
+
+## 使用真实数据
+
+在 `pondux storage` 所示的 `sec_contact_file` 中填入项目名和有效联系邮箱或网址，也可设置 `SEC_USER_AGENT`。以下命令同步真实 SEC 数据。后两条命令在已下载的源码或发布源码快照根目录使用公开示例名单。
+
+```sh
+pondux resolve NVDA
+pondux sync 1045810
+pondux filings 1045810 --as-of "$(date +%F)"
+pondux screen examples/us-large-cap.csv --as-of "$(date +%F)" --sync-sec --output screening.json --format text
+pondux screen-review screening.json --promotions-template choices.json
+```
+
+`screen` 复算有证据的财务指标，`screen-review` 对照快筛底稿记录进入深研的取舍。示例名单是 2026 年 11 月 23 日的美国大型上市公司快照。 [批量筛查](docs/usage.md#批量筛查) · [公开示例名单](examples/us-large-cap.csv)
+
+`monitor` 同步 SEC 并登记研究待办。用 `monitor-status` 查看待办，在已登录的 Codex 会话中用 `codex-prepare --job <编号>` 接手。底稿成功保存后关联到同一待办。 [监测与研究队列](docs/usage.md#定时监测和研究队列)
+
+```sh
+pondux monitor examples/us-large-cap.csv --once
+pondux monitor-status --format text
+```
+
+## 目录结构
+
+| 路径 | 内容 |
+| --- | --- |
+| [buffett/](buffett/) | Python 取证、研究、财务、筛查、监测和存储运行时 |
+| [buffett/skill_resources/](buffett/skill_resources/) | 四个研究 Skill 的方法、模板和计算脚本 |
+| [examples/](examples/) | 公开的美国大型上市公司示例名单 |
+| [skills/pondux/](skills/pondux/) | 可独立安装的 Codex Skill |
+| [plugins/pondux/](plugins/pondux/) | Codex 和 Claude Code 共用的插件 |
+| [tests/](tests/) | 离线自动测试与合成样本 |
+| [docs/](docs/) | 使用、开发和打包指南 |
+| [acceptance/](acceptance/) | 证据盲评工具、SEC 样本清单及合成样本 |
+
+## 文档
+
+- [Codex 安装说明](docs/codex-installation.md)涵盖 Marketplace 和独立 Skill 安装、更新与卸载。
+- [使用手册](docs/usage.md)涵盖 SEC 同步、Codex 研究、估值和定时监测。
+- [开发指南](docs/development.md)涵盖测试、纯净版发布构建和离线安装。
