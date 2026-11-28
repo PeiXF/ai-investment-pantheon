@@ -8,6 +8,8 @@ Pondux 基于 SEC EDGAR 披露研究美国非金融上市公司。它从企业�
 
 ## 安装
 
+已安装 Pondux 的用户可以直接查看[更新到最新版](#更新到最新版)。
+
 | 入口 | 用途 |
 | --- | --- |
 | [Codex Marketplace](#codex-marketplace) | 在已登录的 Codex 会话中查证据、撰写和更新底稿 |
@@ -52,6 +54,38 @@ pondux storage
 ```
 
 从 `ai-buffett-agent` 升级时，请使用新的虚拟环境，或在原环境先卸载旧包再安装 `pondux`。两个包会安装同名的 `buffett` 入口。发布源码或源码快照也支持本地安装。 [开发与本地安装](docs/development.md#本地开发)
+
+## 更新到最新版
+
+从 GitHub Marketplace 安装的用户可以刷新原有来源。只要 `PeiXF/pondux` 仍是私有仓库，直接从 GitHub 更新就需要保有仓库读取权限。
+
+### 更新 Codex 插件
+
+在安装 Pondux 的同一台电脑上打开终端。ChatGPT 桌面端的 Codex 用户也可以使用这些命令。
+
+```sh
+codex plugin marketplace upgrade pondux
+codex plugin add pondux@pondux
+codex plugin list --marketplace pondux --json
+```
+
+查看输出中 `pondux@pondux` 的 `version`，然后新开一个 Codex 聊天。桌面端如果仍显示旧版，重启应用后再试。如果原先固定了 Git 标签或提交，先将 Marketplace 来源切换到新标签或 `main`。 [Codex 更新说明](docs/codex-installation.md#更新和卸载)
+
+### 更新 Claude Code 插件
+
+```sh
+claude plugin marketplace update pondux
+claude plugin update pondux@pondux
+```
+
+更新后重新启动 Claude Code。要启用自动更新，在 Claude Code 中打开 `/plugin`，在 **Marketplaces** 标签中选择 **Pondux** 并开启自动更新。第三方 Marketplace 默认关闭自动更新。 [Claude Code 更新说明](https://code.claude.com/docs/en/plugins/install#keep-plugins-updated)
+
+### 其他安装方式
+
+- **工作区统一安装。** 由管理员同步 GitHub 来源。要立即同步，在 **Admin → Plugins → Marketplaces** 中选择 Pondux 并点击 **Sync now**。 [工作区同步说明](https://learn.chatgpt.com/docs/enterprise/plugin-management#keep-plugins-up-to-date)
+- **本地 Marketplace 或独立 Codex Skill。** 本地 Marketplace 用户先更新原来的源码目录，再从该来源更新 Pondux。手动安装独立 Skill 的用户用新版的完整 `skills/pondux/` 目录替换原安装目录，然后新开一个 Codex 聊天。 [本地安装与更新](docs/codex-installation.md#更新和卸载)
+
+研究底稿保存在独立数据库中。更新后继续使用原数据目录，可用 `storage` 查看实际路径。 [持久数据与恢复研究](docs/usage.md#持久数据与恢复研究)
 
 ## 在 Codex 中开展研究
 
