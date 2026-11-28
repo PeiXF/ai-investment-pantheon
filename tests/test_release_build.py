@@ -50,6 +50,11 @@ def test_clean_release_is_reproducible(release_source, tmp_path):
     assert (first / "skills/pondux/SKILL.md").is_file()
     assert (first / "pondux/__main__.py").is_file()
     assert (first / "tests/fixtures/dcf-single.json").is_file()
+    for name in ("LICENSE", "COMMERCIAL-LICENSING.md", "THIRD_PARTY_NOTICES.md"):
+        source = (ROOT / name).read_bytes()
+        assert (first / name).read_bytes() == source
+        for bundle in ("plugins/pondux", "skills/pondux", "plugins/pondux/skills/pondux"):
+            assert (first / bundle / name).read_bytes() == source
     for relative in ("buffett/cli.py", "skills/pondux/runtime/buffett/cli.py",
                      "plugins/pondux/skills/pondux/runtime/buffett/cli.py"):
         source = (first / relative).read_text(encoding="utf-8")

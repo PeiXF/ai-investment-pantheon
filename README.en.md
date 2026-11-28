@@ -16,7 +16,7 @@ If you already have Pondux, see [Update to the latest version](#update-to-the-la
 | [Claude Code Marketplace](#claude-code-marketplace) | Use the four research skills and bundled Python tools |
 | [Python CLI](#python-cli) | Run SEC synchronization, screening, valuation, and storage independently |
 
-The release source is the `PeiXF/pondux` GitHub repository. The following commands apply once the repository is published. The Python tools require Python 3.10 or later. [GitHub release repository](https://github.com/PeiXF/pondux)
+The release source is the `PeiXF/pondux` GitHub repository. The Python tools require Python 3.10 or later. [GitHub release repository](https://github.com/PeiXF/pondux)
 
 ### Codex Marketplace
 
@@ -57,7 +57,7 @@ When upgrading from `ai-buffett-agent`, use a fresh virtual environment or unins
 
 ## Update to the latest version
 
-If you installed Pondux from a GitHub marketplace, refresh the marketplace you already use. As long as `PeiXF/pondux` is private, updating directly from GitHub requires read access to the repository.
+If you installed Pondux from a GitHub marketplace, refresh the marketplace you already use.
 
 ### Update the Codex plugin
 
@@ -106,7 +106,7 @@ New installations default to `~/.pondux/`. Direct runs from the source tree defa
 
 ## Work with live data
 
-The private Marketplace build includes a default SEC contact. Set `SEC_USER_AGENT` or add a project name and a contact email or URL to the `sec_contact_file` shown by `pondux storage` to supply your own contact. Public builds require one of these settings. The commands below access live SEC data. Run the final two from the root of a downloaded source tree or release snapshot to use the public sample list.
+Before accessing the SEC for the first time, set `SEC_USER_AGENT` or add a project name and a contact email or URL to the `sec_contact_file` shown by `pondux storage`. The commands below access live SEC data. Run the final two from the root of a downloaded source tree or release snapshot to use the public sample list.
 
 ```sh
 pondux resolve NVDA
@@ -143,3 +143,9 @@ pondux monitor-status --format text
 - [Codex installation guide](docs/codex-installation.md) covers Marketplace and standalone skill installation, updates, and removal.
 - [Usage guide](docs/usage.md) covers SEC synchronization, Codex research, valuation, and monitoring.
 - [Development guide](docs/development.md) covers tests, clean release builds, and offline installation.
+
+## License
+
+Copyright © 2026 Pei Xianfeng.
+
+The public edition of Pondux is licensed under the [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`). The AGPL permits commercial use under its terms. A [separate commercial license](COMMERCIAL-LICENSING.md) is available by written agreement. See [third-party references](THIRD_PARTY_NOTICES.md) for the materials cited by the project.

@@ -10,6 +10,7 @@ from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 
 from build_codex_marketplace import METHODS, PRIVATE_CONTENT, RESOURCE_TYPES
+from build_codex_skill import LICENSE_FILES
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,6 +22,7 @@ PUBLIC_FILES = (
     "MANIFEST.in",
     "README.md",
     "README.en.md",
+    *LICENSE_FILES,
     "pyproject.toml",
     "acceptance/blind_review.py",
     "acceptance/evidence/research-quality/synthetic-pair.json",
@@ -43,7 +45,7 @@ PUBLIC_FILES = (
     "tests/fixtures/scenarios.json",
     "tests/fixtures/watchlist.csv",
 )
-OPTIONAL_FILES = ("LICENSE", "SECURITY.md", "THIRD_PARTY_NOTICES.md")
+OPTIONAL_FILES = ("SECURITY.md",)
 PUBLIC_HIDDEN_DIRECTORIES = {".agents", ".github", ".claude-plugin", ".codex-plugin"}
 PRIVATE_NAME = re.compile(
     r"(^|[-_.])(?:credentials?|secrets?|api[-_]?keys?|passwords?)(?=$|[-_.])"

@@ -16,7 +16,7 @@ Pondux 基于 SEC EDGAR 披露研究美国非金融上市公司。它从企业�
 | [Claude Code Marketplace](#claude-code-marketplace) | 使用四个研究 Skill 和内置 Python 工具 |
 | [Python CLI](#python-cli) | 独立运行 SEC 同步、筛查、估值复算与本地存储 |
 
-正式安装来源是 GitHub 仓库 `PeiXF/pondux`。仓库公开发布后可使用以下命令。运行 Python 工具需要 Python 3.10 或更新版本。 [GitHub 发布仓库](https://github.com/PeiXF/pondux)
+正式安装来源是 GitHub 仓库 `PeiXF/pondux`。运行 Python 工具需要 Python 3.10 或更新版本。 [GitHub 发布仓库](https://github.com/PeiXF/pondux)
 
 ### Codex Marketplace
 
@@ -57,7 +57,7 @@ pondux storage
 
 ## 更新到最新版
 
-从 GitHub Marketplace 安装的用户可以刷新原有来源。只要 `PeiXF/pondux` 仍是私有仓库，直接从 GitHub 更新就需要保有仓库读取权限。
+从 GitHub Marketplace 安装的用户可以刷新原有来源。
 
 ### 更新 Codex 插件
 
@@ -106,7 +106,7 @@ claude plugin update pondux@pondux
 
 ## 使用真实数据
 
-私有 Marketplace 版本内置 SEC 联系方式。可以通过 `SEC_USER_AGENT` 或 `pondux storage` 所示的 `sec_contact_file` 指定项目名和有效联系邮箱或网址。公开发行包需要通过其中一种方式配置。以下命令使用真实 SEC 数据。后两条命令在已下载的源码或发布源码快照根目录使用公开示例名单。
+首次访问 SEC 时，通过 `SEC_USER_AGENT` 或 `pondux storage` 所示的 `sec_contact_file` 指定项目名和有效联系邮箱或网址。以下命令使用真实 SEC 数据。后两条命令在已下载的源码或发布源码快照根目录使用公开示例名单。
 
 ```sh
 pondux resolve NVDA
@@ -143,3 +143,9 @@ pondux monitor-status --format text
 - [Codex 安装说明](docs/codex-installation.md)涵盖 Marketplace 和独立 Skill 安装、更新与卸载。
 - [使用手册](docs/usage.md)涵盖 SEC 同步、Codex 研究、估值和定时监测。
 - [开发指南](docs/development.md)涵盖测试、纯净版发布构建和离线安装。
+
+## 许可证
+
+Copyright © 2026 Pei Xianfeng.
+
+Pondux 的公开版按 [GNU AGPL v3](LICENSE) 授权，适用版本为 `AGPL-3.0-only`。AGPL 允许遵守其条款的商业使用。需要另行约定许可条款时，可申请[商业授权](COMMERCIAL-LICENSING.md)。[第三方资料说明](THIRD_PARTY_NOTICES.md)列明项目引用的外部资料。

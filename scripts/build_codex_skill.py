@@ -9,6 +9,7 @@ NAME = "pondux"
 DISPLAY_NAME = "Pondux"
 LEGACY_NAME = "ai-buffett"
 LAUNCHER = 'python3 -I -B "<本 Skill 目录>/scripts/buffett_cli.py"'
+LICENSE_FILES = ("LICENSE", "COMMERCIAL-LICENSING.md", "THIRD_PARTY_NOTICES.md")
 
 
 def release_files(read_file=Path.read_bytes, *, name=NAME):
@@ -22,6 +23,7 @@ def release_files(read_file=Path.read_bytes, *, name=NAME):
         Path("SKILL.md"): entry.encode("utf-8"),
         Path("scripts/buffett_cli.py"): read_file(ROOT / "scripts/codex_skill_cli.py"),
     }
+    files.update({Path(name): read_file(ROOT / name) for name in LICENSE_FILES})
     runtime = ROOT / "buffett"
     for source in sorted(runtime.rglob("*.py")):
         relative = source.relative_to(runtime)

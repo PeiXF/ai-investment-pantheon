@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .common import load_json
 
-PLUGIN_VERSION = "1.0.1"
+PLUGIN_VERSION = "1.0.2"
 VERSIONS = {
     "buffett-investing": "0.4.1",
     "business-moat": "0.2",

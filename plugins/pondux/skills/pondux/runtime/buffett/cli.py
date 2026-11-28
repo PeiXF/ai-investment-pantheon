@@ -24,7 +24,7 @@ from .storage.db import database
 from .storage.ledger import attempts_at, memo_index
 
 
-DEFAULT_SEC_USER_AGENT = "Pondux contact.peixf@gmail.com"
+DEFAULT_SEC_USER_AGENT = ""
 
 
 def default_data_dir():
