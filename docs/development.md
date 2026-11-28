@@ -22,7 +22,7 @@ python tests/run_offline.py
 [`acceptance/real_fixtures.py`](../acceptance/real_fixtures.py) 用固定截止日的真实申报测量选段、目标句子和筛查覆盖率。公司清单在 [`acceptance/real-fixtures.json`](../acceptance/real-fixtures.json)。原始文件存在仓库外，默认路径是 `~/.pondux/real-fixtures/`，也可以继续读取旧版 `~/.ai-buffett/real-fixtures/`。原始文件按 SHA-256 命名，清单记录请求路径、网址、大小和哈希。
 
 ```sh
-python acceptance/real_fixtures.py fetch          # 联网，需要 pondux storage 显示的 sec_contact_file
+python acceptance/real_fixtures.py fetch          # 联网，使用与 pondux sync 相同的 SEC 联系方式
 python acceptance/real_fixtures.py check --output work/real-check.json
 ```
 

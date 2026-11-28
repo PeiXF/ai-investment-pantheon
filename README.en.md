@@ -72,7 +72,7 @@ New installations default to `~/.pondux/`. Direct runs from the source tree defa
 
 ## Work with live data
 
-Add a project name and a contact email or URL to the `sec_contact_file` shown by `pondux storage`, or set `SEC_USER_AGENT`. The commands below access live SEC data. Run the final two from the root of a downloaded source tree or release snapshot to use the public sample list.
+The private Marketplace build includes a default SEC contact. Set `SEC_USER_AGENT` or add a project name and a contact email or URL to the `sec_contact_file` shown by `pondux storage` to supply your own contact. Public builds require one of these settings. The commands below access live SEC data. Run the final two from the root of a downloaded source tree or release snapshot to use the public sample list.
 
 ```sh
 pondux resolve NVDA

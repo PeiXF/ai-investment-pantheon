@@ -72,7 +72,7 @@ pondux storage
 
 ## 使用真实数据
 
-在 `pondux storage` 所示的 `sec_contact_file` 中填入项目名和有效联系邮箱或网址，也可设置 `SEC_USER_AGENT`。以下命令同步真实 SEC 数据。后两条命令在已下载的源码或发布源码快照根目录使用公开示例名单。
+私有 Marketplace 版本内置 SEC 联系方式。可以通过 `SEC_USER_AGENT` 或 `pondux storage` 所示的 `sec_contact_file` 指定项目名和有效联系邮箱或网址。公开发行包需要通过其中一种方式配置。以下命令使用真实 SEC 数据。后两条命令在已下载的源码或发布源码快照根目录使用公开示例名单。
 
 ```sh
 pondux resolve NVDA

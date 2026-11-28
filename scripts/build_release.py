@@ -90,11 +90,15 @@ def regular_path(root, relative):
     return root / relative
 
 
-def read_public_file(root, relative):
+def read_public_file(root, relative, *, strip_sec_default=False):
     path = regular_path(root, relative)
     if not path.is_file():
         raise ValueError(f"Expected a regular source file: {relative}")
     data = path.read_bytes()
+    if strip_sec_default and relative == Path("buffett/cli.py"):
+        # The private marketplace has a built-in contact. Public builds require local configuration.
+        data = re.sub(rb'^DEFAULT_SEC_USER_AGENT = "[^"\r\n]*"$', b'DEFAULT_SEC_USER_AGENT = ""',
+                      data, flags=re.MULTILINE)
     if PRIVATE_CONTENT.search(data) or PRIVATE_PATH.search(data):
         raise ValueError(f"Potential credential, local path, or binary content: {relative}")
     try:
@@ -177,7 +181,7 @@ def build_release(source, output, packages=None):
         candidate = work / "source"
         for relative in paths:
             target = candidate / relative
-            data = read_public_file(source, relative)
+            data = read_public_file(source, relative, strip_sec_default=True)
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
         generate_distributions(candidate)

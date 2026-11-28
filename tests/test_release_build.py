@@ -5,6 +5,8 @@ from pathlib import Path
 
 import pytest
 
+from buffett.cli import DEFAULT_SEC_USER_AGENT
+
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -48,6 +50,12 @@ def test_clean_release_is_reproducible(release_source, tmp_path):
     assert (first / "skills/pondux/SKILL.md").is_file()
     assert (first / "pondux/__main__.py").is_file()
     assert (first / "tests/fixtures/dcf-single.json").is_file()
+    for relative in ("buffett/cli.py", "skills/pondux/runtime/buffett/cli.py",
+                     "plugins/pondux/skills/pondux/runtime/buffett/cli.py"):
+        source = (first / relative).read_text(encoding="utf-8")
+        assert 'DEFAULT_SEC_USER_AGENT = ""' in source
+        if DEFAULT_SEC_USER_AGENT:
+            assert DEFAULT_SEC_USER_AGENT not in source
     with pytest.raises(FileExistsError):
         build_release(source, first)
 

@@ -327,20 +327,8 @@ def check(manifest_path, store, *, only=()):
             "summary": summarize(companies), "companies": companies}
 
 
-def user_agent(data_dir):
-    import os
-
-    configured = os.getenv("SEC_USER_AGENT", "").strip()
-    if configured:
-        return configured
-    try:
-        return (data_dir / "sec-user-agent").read_text(encoding="utf-8").strip()
-    except FileNotFoundError:
-        raise ValueError("请先在 SEC_USER_AGENT 或 pondux storage 显示的 sec_contact_file 中写入项目名和联系邮箱") from None
-
-
 def main(argv=None):
-    from buffett.cli import default_data_dir
+    from buffett.cli import default_data_dir, sec_client
 
     home = Path.home()
     current_store = home / ".pondux" / "real-fixtures"
@@ -361,7 +349,7 @@ def main(argv=None):
     store = args.store.expanduser().resolve()
     try:
         if args.command == "fetch":
-            result = fetch(args.manifest, store, user_agent=user_agent(args.data_dir.expanduser()),
+            result = fetch(args.manifest, store, user_agent=sec_client(args.data_dir.expanduser()).user_agent,
                            only=set(args.only), refresh=args.refresh)
         else:
             result = check(args.manifest, store, only=set(args.only))

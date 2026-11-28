@@ -7,20 +7,24 @@ from pathlib import Path
 
 import pytest
 
-from buffett.cli import sec_client
+from buffett import cli
 from run_offline import sample_draft
 
 
-def test_sec_contact_file_is_used_without_environment_setting(tmp_path, monkeypatch):
+def test_sec_contact_defaults_and_overrides(tmp_path, monkeypatch):
     monkeypatch.delenv("SEC_USER_AGENT", raising=False)
+    monkeypatch.setattr(cli, "DEFAULT_SEC_USER_AGENT", "Pondux default@example.com")
     config = tmp_path / ".buffett" / "sec-user-agent"
+    assert cli.sec_client(config.parent).user_agent == "Pondux default@example.com"
+    assert cli.sec_client(config.parent, optional=True).user_agent == "Pondux default@example.com"
+
     config.parent.mkdir()
     config.write_text("Local Project local@example.com\n", encoding="utf-8")
 
-    assert sec_client(config.parent).user_agent == "Local Project local@example.com"
+    assert cli.sec_client(config.parent).user_agent == "Local Project local@example.com"
 
     monkeypatch.setenv("SEC_USER_AGENT", "Other Project other@example.com")
-    assert sec_client(config.parent).user_agent == "Other Project other@example.com"
+    assert cli.sec_client(config.parent).user_agent == "Other Project other@example.com"
 
 
 @pytest.mark.parametrize("installed", (True, False))
@@ -185,8 +189,9 @@ def test_text_formats_read_without_json(tmp_path, capsys):
 
 def test_common_setup_errors_carry_a_fix_command(tmp_path, monkeypatch):
     monkeypatch.delenv("SEC_USER_AGENT", raising=False)
+    monkeypatch.setattr(cli, "DEFAULT_SEC_USER_AGENT", "")
     with pytest.raises(ValueError) as error:
-        sec_client(tmp_path / "data")
+        cli.sec_client(tmp_path / "data")
     message = str(error.value)
     assert f"mkdir -p {tmp_path / 'data'}" in message and f"> {tmp_path / 'data' / 'sec-user-agent'}" in message
 

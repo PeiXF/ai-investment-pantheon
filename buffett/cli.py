@@ -24,6 +24,9 @@ from .storage.db import database
 from .storage.ledger import attempts_at, memo_index
 
 
+DEFAULT_SEC_USER_AGENT = "Pondux contact.peixf@gmail.com"
+
+
 def default_data_dir():
     configured = os.getenv("PONDUX_DATA_DIR") or os.getenv("BUFFETT_DATA_DIR")
     if configured:
@@ -48,6 +51,7 @@ def sec_client(data_dir, *, optional=False):
             user_agent = (data_dir / "sec-user-agent").read_text(encoding="utf-8").strip()
         except FileNotFoundError:
             pass
+    user_agent = user_agent or DEFAULT_SEC_USER_AGENT
     if optional and not user_agent:
         return None
     try:
