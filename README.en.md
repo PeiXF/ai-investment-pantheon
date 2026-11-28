@@ -8,6 +8,8 @@ The project includes a Python CLI, a Codex research entry, and four research ski
 
 ## Installation
 
+If you already have Pondux, see [Update to the latest version](#update-to-the-latest-version).
+
 | Install in | Use it for |
 | --- | --- |
 | [Codex Marketplace](#codex-marketplace) | Check evidence, write memos, and update research in a signed-in Codex session |
@@ -52,6 +54,38 @@ pondux storage
 ```
 
 When upgrading from `ai-buffett-agent`, use a fresh virtual environment or uninstall the old package before installing `pondux` in the same environment. Both packages install the `buffett` command. You can also install from the released source or a source snapshot. [Development and local installation](docs/development.md#本地开发)
+
+## Update to the latest version
+
+If you installed Pondux from a GitHub marketplace, refresh the marketplace you already use. As long as `PeiXF/pondux` is private, updating directly from GitHub requires read access to the repository.
+
+### Update the Codex plugin
+
+Open a terminal on the same computer where you installed Pondux. These commands also work for Codex users in the ChatGPT desktop app.
+
+```sh
+codex plugin marketplace upgrade pondux
+codex plugin add pondux@pondux
+codex plugin list --marketplace pondux --json
+```
+
+Check the reported `version` for `pondux@pondux`, then start a new Codex chat. If the desktop app still shows the old version, restart it and try again. If your marketplace is pinned to a Git tag or commit, switch its source to the new tag or to `main` first. [Codex update instructions](docs/codex-installation.md#更新和卸载)
+
+### Update the Claude Code plugin
+
+```sh
+claude plugin marketplace update pondux
+claude plugin update pondux@pondux
+```
+
+Restart Claude Code after the update. To enable automatic updates, open `/plugin`, select **Pondux** on the **Marketplaces** tab, and turn on auto-update. Third-party marketplaces have auto-update off by default. [Claude Code update instructions](https://code.claude.com/docs/en/plugins/install#keep-plugins-updated)
+
+### Other installation methods
+
+- **Workspace-managed installation.** Your workspace admin syncs the GitHub source. To sync immediately, the admin can select Pondux under **Admin → Plugins → Marketplaces** and choose **Sync now**. [Workspace sync instructions](https://learn.chatgpt.com/docs/enterprise/plugin-management#keep-plugins-up-to-date)
+- **Local marketplace or standalone Codex Skill.** For a local marketplace, update the original source directory, then update Pondux from that source. For a manually installed Skill, replace the installed directory with the complete new `skills/pondux/` directory and start a new Codex chat. [Local installation and updates](docs/codex-installation.md#更新和卸载)
+
+Research memos are stored in a separate database. Keep using the same data directory after an update. Run `storage` to find its location. [Persistent data and research recovery](docs/usage.md#持久数据与恢复研究)
 
 ## Run a research session in Codex
 
