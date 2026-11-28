@@ -54,6 +54,15 @@ PRIVATE_NAME = re.compile(
 )
 PRIVATE_PATH = re.compile(rb"\b[A-Z]:[\\/]Users[\\/][^\\/\s]+[\\/]", re.IGNORECASE)
 CONTACT = re.compile(rb"[\w.+%-]+@([a-z0-9-]+(?:\.[a-z0-9-]+)+)", re.IGNORECASE)
+SEC_DEFAULT_PATHS = {
+    Path("buffett/cli.py"),
+    Path("skills/pondux/runtime/buffett/cli.py"),
+    Path("plugins/pondux/skills/pondux/runtime/buffett/cli.py"),
+}
+SEC_DEFAULT_LINE = re.compile(
+    rb'^DEFAULT_SEC_USER_AGENT = "Pondux [\w.+%-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+"$',
+    re.MULTILINE,
+)
 EXAMPLE_DOMAINS = {b"example.com", b"example.net", b"example.org"}
 EXAMPLE_SUFFIXES = (b".example", b".invalid", b".test", b".localhost")
 
@@ -92,22 +101,20 @@ def regular_path(root, relative):
     return root / relative
 
 
-def read_public_file(root, relative, *, strip_sec_default=False):
+def read_public_file(root, relative):
     path = regular_path(root, relative)
     if not path.is_file():
         raise ValueError(f"Expected a regular source file: {relative}")
     data = path.read_bytes()
-    if strip_sec_default and relative == Path("buffett/cli.py"):
-        # The private marketplace has a built-in contact. Public builds require local configuration.
-        data = re.sub(rb'^DEFAULT_SEC_USER_AGENT = "[^"\r\n]*"$', b'DEFAULT_SEC_USER_AGENT = ""',
-                      data, flags=re.MULTILINE)
     if PRIVATE_CONTENT.search(data) or PRIVATE_PATH.search(data):
         raise ValueError(f"Potential credential, local path, or binary content: {relative}")
     try:
         data.decode("utf-8")
     except UnicodeDecodeError:
         raise ValueError(f"Expected a UTF-8 text file: {relative}") from None
-    for domain in CONTACT.findall(data):
+    # Allow the published SEC contact at its declaration and in generated copies.
+    contact_data = SEC_DEFAULT_LINE.sub(b"", data, count=1) if relative in SEC_DEFAULT_PATHS else data
+    for domain in CONTACT.findall(contact_data):
         name = domain.lower()
         if name not in EXAMPLE_DOMAINS and not name.endswith(EXAMPLE_SUFFIXES):
             raise ValueError(f"Potential private contact or URL user information: {relative}")
@@ -183,7 +190,7 @@ def build_release(source, output, packages=None):
         candidate = work / "source"
         for relative in paths:
             target = candidate / relative
-            data = read_public_file(source, relative, strip_sec_default=True)
+            data = read_public_file(source, relative)
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
         generate_distributions(candidate)
