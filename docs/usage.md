@@ -18,7 +18,7 @@
 
 ## 同步正式 SEC 数据
 
-SEC 联系方式依次读取 `SEC_USER_AGENT`、`pondux storage` 显示的 `sec_contact_file` 和私有 Marketplace 版本的内置值。公开发行包需要在环境变量或联系文件中填写机构或项目名及有效联系邮箱或网址。`.pondux/` 和 `.buffett/` 已加入 Git 忽略规则。示例使用 Apple 的 CIK。其他公司可先用 `pondux resolve` 查询代码。观察名单支持含 `ticker,cik` 表头的 UTF-8 CSV。
+SEC 联系方式依次读取 `SEC_USER_AGENT`、`pondux storage` 所示的 `sec_contact_file` 和 Pondux 的内置值。`.pondux/` 和 `.buffett/` 已加入 Git 忽略规则。示例使用 Apple 的 CIK。其他公司可先用 `pondux resolve` 查询代码。观察名单支持含 `ticker,cik` 表头的 UTF-8 CSV。
 
 ```sh
 pondux sync 320193

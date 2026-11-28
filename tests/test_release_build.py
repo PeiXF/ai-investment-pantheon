@@ -50,12 +50,15 @@ def test_clean_release_is_reproducible(release_source, tmp_path):
     assert (first / "skills/pondux/SKILL.md").is_file()
     assert (first / "pondux/__main__.py").is_file()
     assert (first / "tests/fixtures/dcf-single.json").is_file()
+    for name in ("LICENSE", "COMMERCIAL-LICENSING.md", "THIRD_PARTY_NOTICES.md"):
+        source = (ROOT / name).read_bytes()
+        assert (first / name).read_bytes() == source
+        for bundle in ("plugins/pondux", "skills/pondux", "plugins/pondux/skills/pondux"):
+            assert (first / bundle / name).read_bytes() == source
     for relative in ("buffett/cli.py", "skills/pondux/runtime/buffett/cli.py",
                      "plugins/pondux/skills/pondux/runtime/buffett/cli.py"):
         source = (first / relative).read_text(encoding="utf-8")
-        assert 'DEFAULT_SEC_USER_AGENT = ""' in source
-        if DEFAULT_SEC_USER_AGENT:
-            assert DEFAULT_SEC_USER_AGENT not in source
+        assert f'DEFAULT_SEC_USER_AGENT = "{DEFAULT_SEC_USER_AGENT}"' in source
     with pytest.raises(FileExistsError):
         build_release(source, first)
 
@@ -70,6 +73,14 @@ def test_clean_release_rejects_sensitive_content_and_symlinks(release_source, tm
         with pytest.raises(ValueError, match=r"Potential .*: README\.md"):
             build_release(source, output)
         assert not output.exists()
+    readme.write_bytes(original)
+
+    cli_source = source / "buffett/cli.py"
+    original_cli = cli_source.read_bytes()
+    cli_source.write_bytes(original_cli + b"\n# secondary@" + b"private-company.local\n")
+    with pytest.raises(ValueError, match=r"Potential private contact.*: buffett/cli\.py"):
+        build_release(source, output)
+    cli_source.write_bytes(original_cli)
 
     outside = tmp_path / "external.md"
     outside.write_bytes(original)

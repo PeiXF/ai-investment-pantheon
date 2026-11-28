@@ -5,7 +5,7 @@ import json
 import re
 from pathlib import Path
 
-from build_codex_skill import DISPLAY_NAME, NAME, ROOT, release_files
+from build_codex_skill import DISPLAY_NAME, LICENSE_FILES, NAME, ROOT, release_files
 
 
 DESCRIPTION = "Evidence-based research and valuation for US non-financial companies."
@@ -84,6 +84,7 @@ def release_files_for_marketplace():
             **identity, "displayName": DISPLAY_NAME, "author": {"name": DISPLAY_NAME},
         }),
     }
+    files.update({PLUGIN / name: read_source(ROOT / name) for name in LICENSE_FILES})
     for path in (ROOT / "buffett").rglob("*"):
         if path.is_symlink():
             raise ValueError(f"Symbolic link in runtime source: {path.relative_to(ROOT)}")

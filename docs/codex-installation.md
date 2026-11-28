@@ -10,7 +10,7 @@ Pondux 的 Marketplace 与插件名称均为 `pondux`，安装标识为 `pondux@
 
 ### 从 GitHub 安装
 
-发布后可从 `PeiXF/pondux` 安装。若要固定到已发布的标签，在 `--ref` 后填写相应的 Git 标签。
+从 `PeiXF/pondux` 安装。若要固定到已发布的标签，在 `--ref` 后填写相应的 Git 标签。
 
 ```sh
 codex plugin marketplace add PeiXF/pondux --ref main
@@ -30,7 +30,7 @@ codex plugin add pondux@pondux
 
 ## Codex 桌面应用
 
-在 ChatGPT 桌面应用中切到 Codex。如果客户端提供 **Add Marketplace**，可在仓库发布后输入 `https://github.com/PeiXF/pondux` 和分支或 Git ref，再选择 **Pondux** 安装。使用本地发布源码时，打开本地源码根目录并重启应用，再从侧栏 **Plugins** 安装。Marketplace 的可用来源由工作区设置决定。 [官方本地插件文档](https://developers.openai.com/plugins/build/plugins#install-a-local-plugin-manually)
+在 ChatGPT 桌面应用中切到 Codex。如果客户端提供 **Add Marketplace**，输入 `https://github.com/PeiXF/pondux` 和分支或 Git ref，再选择 **Pondux** 安装。使用本地发布源码时，打开本地源码根目录并重启应用，再从侧栏 **Plugins** 安装。Marketplace 的可用来源由工作区设置决定。 [官方本地插件文档](https://developers.openai.com/plugins/build/plugins#install-a-local-plugin-manually)
 
 ## 独立 Skill 安装
 
@@ -45,7 +45,7 @@ cp -R skills/pondux "$HOME/.agents/skills/"
 
 新开一个 Codex 会话。在桌面输入 `@` 打开选择器，在 CLI 输入 `/skills` 或 `$`。选择 **Pondux** 插件的 `pondux` 研究入口后，可输入「研究英伟达，先查 SEC 披露并说明最重要的反证」。也可以从同一插件选择四个研究 Skill。 [技能选择器说明](https://learn.chatgpt.com/docs/skills-and-plugins)
 
-私有 Marketplace 版本内置 SEC 联系方式。使用公开发行包时，首次请求真实 SEC 数据前需配置项目名和有效联系邮箱或网址。想看看别的公司也可以要求检查美国大型上市公司名单。以后可以选择同一研究入口并输入「更新上次的英伟达研究」。登录的 Codex 会话使用当前账户额度研究，Python 负责 SEC 证据、估值复算、底稿校验和保存。
+首次请求真实 SEC 数据时，可直接使用 Pondux 的内置 SEC 联系方式。想看看别的公司也可以要求检查美国大型上市公司名单。以后可以选择同一研究入口并输入「更新上次的英伟达研究」。登录的 Codex 会话使用当前账户额度研究，Python 负责 SEC 证据、估值复算、底稿校验和保存。
 
 新安装默认把研究底稿、证据和运行历史保存在 `~/.pondux/research.sqlite3`。已有数据可能继续使用旧路径。用 `storage` 查看实际位置，也可用 `PONDUX_DATA_DIR` 选择可写的持久路径。 [存储与恢复说明](usage.md#持久数据与恢复研究)
 
