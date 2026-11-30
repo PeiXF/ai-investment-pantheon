@@ -57,7 +57,7 @@ pondux storage
 
 ## 选择 SEC 联系邮箱
 
-首次在 Pondux 对话中查询真实 SEC 数据时，直接输入自己的邮箱即可保存，也可以选择 **继续运行，稍后更改**，使用维护者的共享联系方式。在交互式终端中，输入邮箱后按回车保存，直接按回车即可继续。Pondux 会在当前数据目录中记住选择。填写自己的邮箱能让 SEC 区分请求的联系人。所有用户均须遵守 SEC 的访问频率限制。 [SEC 访问说明](https://www.sec.gov/about/developer-resources)
+首次在 Pondux 对话中查询真实 SEC 数据时，直接输入自己的邮箱即可保存，也可以选择 **继续运行，稍后更改**，使用维护者的共享联系方式。在交互式终端中，输入邮箱后按回车保存，直接按回车即可继续。Pondux 会在当前数据目录中记住选择。多人共用默认邮箱时，大量请求都会标注维护者为联系人。填写自己的邮箱后，SEC 可以直接联系相应的使用者。所有用户均须遵守 SEC 的访问频率限制。 [SEC 访问说明](https://www.sec.gov/about/developer-resources)
 
 以后可以在对话中说「更改 SEC 联系邮箱」，或在终端运行 `pondux sec-contact`。`pondux sec-contact --status` 可查看当前配置来源，输出中会隐去邮箱。脚本运行时会自动继续。已设置的环境变量 `SEC_USER_AGENT` 优先于本地配置。
 

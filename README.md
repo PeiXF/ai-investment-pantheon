@@ -57,7 +57,7 @@ When upgrading from `ai-buffett-agent`, use a fresh virtual environment or unins
 
 ## Choose your SEC contact
 
-On your first live SEC lookup in Pondux chat, enter your email or select **Continue and change later** to use the maintainer’s shared contact. In an interactive terminal, type your email and press Enter to save it, or press Enter on an empty line to continue. Pondux remembers your choice in the active data directory. Your contact identifies your requests to the SEC. All users are subject to the SEC’s fair-access limits. [SEC access guidance](https://www.sec.gov/about/developer-resources)
+On your first live SEC lookup in Pondux chat, enter your email or select **Continue and change later** to use the maintainer’s shared contact. In an interactive terminal, type your email and press Enter to save it, or press Enter on an empty line to continue. Pondux remembers your choice in the active data directory. When many installations use the default, all of that traffic lists the maintainer as its contact. Your own email identifies your requests to the SEC. All users are subject to the SEC’s fair-access limits. [SEC access guidance](https://www.sec.gov/about/developer-resources)
 
 To change it later, ask Pondux to change your SEC email or run `pondux sec-contact` in a terminal. `pondux sec-contact --status` shows the active source without printing the address. Scripts run without a prompt. An existing `SEC_USER_AGENT` overrides the local contact file.
 

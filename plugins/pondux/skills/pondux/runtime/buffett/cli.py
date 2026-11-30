@@ -27,9 +27,8 @@ from .storage.ledger import attempts_at, memo_index
 
 DEFAULT_SEC_USER_AGENT = "Pondux contact.peixf@gmail.com"
 SEC_CONTACT_HINT = (
-    "By default Pondux sends the maintainer's shared contact to the SEC. "
-    "Use your own email to identify your requests. Enter it now, or press Enter to keep the "
-    "current contact and continue. You can change it later with pondux sec-contact."
+    "With the shared SEC contact, traffic from many installations is attributed to the maintainer. "
+    "You can use your own email to identify your requests."
 )
 
 
@@ -93,7 +92,8 @@ def defer_sec_contact(data_dir):
 
 
 def prompt_sec_contact(data_dir):
-    print(SEC_CONTACT_HINT, file=sys.stderr)
+    print(SEC_CONTACT_HINT, "Enter your email, or press Enter to continue. "
+          "You can change it later with pondux sec-contact.", file=sys.stderr)
     while True:
         try:
             email = input()
@@ -117,7 +117,7 @@ def sec_client(data_dir, *, optional=False):
             prompt_sec_contact(data_dir)
             _, user_agent = read_sec_contact(data_dir)
         else:
-            print("Using the shared SEC contact. Set yours later with pondux sec-contact.", file=sys.stderr)
+            print(SEC_CONTACT_HINT, "Set it later with pondux sec-contact.", file=sys.stderr)
     if optional and not user_agent:
         return None
     try:
@@ -381,7 +381,10 @@ def execute(args):
                 "sec_contact_file": str(args.data_dir / "sec-user-agent"),
                 "watchlist_file": str(args.data_dir / "watchlist.csv")}
     if args.command == "doctor":
-        return {"skills": Skills(args.skills).check(), "sec_contact": sec_contact_status(args.data_dir)}
+        contact = sec_contact_status(args.data_dir)
+        if contact["needs_choice"]:
+            contact["note"] = SEC_CONTACT_HINT
+        return {"skills": Skills(args.skills).check(), "sec_contact": contact}
     if args.command == "sec-contact":
         if args.email is not None:
             set_sec_email(args.data_dir, args.email)
