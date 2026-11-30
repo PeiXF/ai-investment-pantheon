@@ -11,8 +11,9 @@ description: 在 Codex 对话中用真实 SEC 申报研究美国上市非金融�
 
 - 用 `storage` 查实际数据库、SEC 联系配置和个人观察名单的位置。沿用同一数据目录进行查询和更新。遇到持久目录写入权限问题时，使用用户已授权的目录，通过 `--data-dir` 显式指定；在已有底稿时先确认旧库位置再切换。
 - 用户要查询或更新旧底稿时，先用 `memos --codex` 列出本地公司和上次研究模式；已知 CIK 时加 `--cik`。沿用匹配底稿的公司和模式，用户指定新研究范围时按新要求处理。只查询时用 `show <CIK> --as-of <截止时间> --mode <模式> --codex`。
+- 首次联网前用同一 CLI 执行 `sec-contact --status`。仅当 `needs_choice` 为 true，才用用户的语言提示「默认使用维护者的共享 SEC 联系方式，可填写自己的邮箱，让 SEC 分辨不同用户的请求」。用客户端提供的选择控件（支持自定义输入时启用）显示「继续运行，稍后更改」和「填写我的邮箱」，允许直接输入邮箱。没有选择控件时用对话接受邮箱或「继续」。收到邮箱后安全地作为单一参数调用 `sec-contact <邮箱>`，无需用户再确认。选择继续时调用 `sec-contact --continue`。等待选择后接着完成原研究任务。环境变量优先时说明 `SEC_USER_AGENT` 覆盖本地设置。用户日后要求修改时使用同一个命令；只读旧稿、离线任务无需询问。
 - 用户要研究或更新真实公司时，用 `resolve "<公司名称或 Ticker>"` 从 SEC 公司目录确认 CIK，再运行 `sync <CIK>`。更新已有底稿时可以直接使用该底稿的 CIK。中文简称可先提出 Ticker 候选，例如英伟达对应 NVDA，再用 `resolve` 核对。出现多个匹配且证券身份仍有歧义时，请用户选择。真实同步失败时说明数据截至已入库披露的时间。
-- 检查观察名单用 `watch <观察名单.csv> --as-of <截止时间> --codex`，需要刷新 SEC 时加 `--sync-sec`。可以使用 [美国大型上市公司名单](assets/us-large-cap.csv)，或用 `storage` 显示的个人观察名单。SEC 请求缺联系信息时询问项目名和有效邮箱或网址，保存到 `storage` 的 `sec_contact_file`。
+- 检查观察名单用 `watch <观察名单.csv> --as-of <截止时间> --codex`，需要刷新 SEC 时加 `--sync-sec`。可以使用 [美国大型上市公司名单](assets/us-large-cap.csv)，或用 `storage` 显示的个人观察名单。
 - 批量找研究候选用 `screen <ticker,cik 名单.csv> --as-of <截止时间> --output <结果.json>`，按需加 `--sync-sec`。先核对覆盖、口径缺口和新旧规则导致的入围变化，再研究 `research_slots` 内的公司。`review` 名额先完成指明的补证。用户要求继续深研时，用同一截止时间的 `screen` 模式底稿和 `screen-review <结果.json>` 对照核心论点、反证与首要缺口。有旧底稿且需要按同一截止时点重写时使用 `--revise`。用 `--promotions <取舍.json>` 记录按代码索引的取舍，每家公司包含 `alternative`、`reason`、`if_supported` 和 `if_refuted`。默认最多五家进入深研，证据有限时允许留空。
 - 调用 `codex-prepare <CIK> --as-of <截止时间> --mode <研究模式> --output <数据目录>/prepared/<CIK>-<研究模式>.json`，数据目录以 `storage` 显示为准。终端只返回摘要、`research_key` 和页数，完整材料写在该文件。商业初筛用 `screen`，护城河用 `moat`，财务用 `financial`，综合研究用 `full`。准备时按研究模式补查 SEC 正文和业绩附件，引用 `research.evidence.passages` 中实际支持论点的段落。用户指明某份已同步申报时加 `--filing <申报号>`。仅当有明确的估值情景文件时加 `--scenarios <文件>`。
 - 返回 `unchanged` 时，通过 `show <CIK> --as-of <同一时间> --mode <同一模式> --codex` 回读旧底稿。返回 `ready` 且 `baseline` 有值时，先用 `show`、`baseline.as_of` 和原模式回读旧版，确认编号，结合 `research.changes` 判断哪些结论需要更新。`baseline` 为空时建立首份底稿。
