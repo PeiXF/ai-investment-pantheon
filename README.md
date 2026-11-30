@@ -1,37 +1,37 @@
 # Pondux
 
-[English](README.en.md)
+English · [简体中文](README.zh-CN.md)
 
-Pondux 基于 SEC EDGAR 披露研究美国非金融上市公司。它从企业如何持续创造现金出发，分析护城河和资本配置，在证据支持时复算情景估值，并保留研究底稿与观察名单历史。
+Pondux researches US-listed non-financial companies using SEC EDGAR disclosures. It examines how a business generates cash, evaluates competitive advantages and capital allocation, calculates scenario valuations when the evidence supports them, and keeps local research memo and watchlist history.
 
-项目提供 Python CLI、一个 Codex 研究入口和四个研究 Skill。研究方法借鉴了伯克希尔股东信中的企业所有者视角。Pondux 为独立项目，与沃伦·巴菲特本人及伯克希尔·哈撒韦无关联，未获其认可或授权。研究结果仅供参考，投资判断由使用者自行作出。
+The project includes a Python CLI, a Codex research entry, and four research skills. Its research methods draw on the business-owner perspective in Berkshire Hathaway shareholder letters. Pondux is independent of Warren Buffett and Berkshire Hathaway and has no affiliation with or endorsement from either. Research outputs are for informational use. Users are responsible for their investment decisions.
 
-## 安装
+## Installation
 
-已安装 Pondux 的用户可以直接查看[更新到最新版](#更新到最新版)。
+If you already have Pondux, see [Update to the latest version](#update-to-the-latest-version).
 
-| 入口 | 用途 |
+| Install in | Use it for |
 | --- | --- |
-| [Codex Marketplace](#codex-marketplace) | 在已登录的 Codex 会话中查证据、撰写和更新底稿 |
-| [Claude Code Marketplace](#claude-code-marketplace) | 使用四个研究 Skill 和内置 Python 工具 |
-| [Python CLI](#python-cli) | 独立运行 SEC 同步、筛查、估值复算与本地存储 |
+| [Codex Marketplace](#codex-marketplace) | Check evidence, write memos, and update research in a signed-in Codex session |
+| [Claude Code Marketplace](#claude-code-marketplace) | Use the four research skills and bundled Python tools |
+| [Python CLI](#python-cli) | Run SEC synchronization, screening, valuation, and storage independently |
 
-正式安装来源是 GitHub 仓库 `PeiXF/pondux`。运行 Python 工具需要 Python 3.10 或更新版本。 [GitHub 发布仓库](https://github.com/PeiXF/pondux)
+The release source is the `PeiXF/pondux` GitHub repository. The Python tools require Python 3.10 or later. [GitHub release repository](https://github.com/PeiXF/pondux)
 
 ### Codex Marketplace
 
-在支持 Marketplace 命令的 Codex CLI 中运行以下命令。
+Run these commands in a Codex CLI that supports Marketplace commands.
 
 ```sh
 codex plugin marketplace add PeiXF/pondux --ref main
 codex plugin add pondux@pondux
 ```
 
-也可在 ChatGPT 桌面应用的 Codex 界面中，通过 **Plugins** 添加该 Marketplace 并安装 **Pondux**。可用入口取决于客户端版本和工作区设置。 [Codex 安装、更新和卸载](docs/codex-installation.md)
+In Codex in the ChatGPT desktop app, you can also add the marketplace from **Plugins** and install **Pondux**. Availability depends on the client version and workspace settings. [Codex installation, updates, and removal](docs/codex-installation.md)
 
 ### Claude Code Marketplace
 
-在终端运行以下命令，然后在新 Claude Code 会话中输入 `/` 查看 `pondux:` 下的入口。
+Run these commands in a terminal. In a new Claude Code session, type `/` to find entries under `pondux:`.
 
 ```sh
 claude plugin marketplace add PeiXF/pondux
@@ -39,11 +39,11 @@ claude plugin install pondux@pondux
 claude plugin list
 ```
 
-内置 Python 工具可同步 SEC、筛查和复算估值。完整研究底稿由已登录的 Codex 会话撰写。 [Claude Code 插件管理](https://code.claude.com/docs/en/plugins/install)
+The bundled Python tools synchronize SEC disclosures, screen companies, and calculate valuations. Use a signed-in Codex session to write and save a full research memo. [Claude Code plugin management](https://code.claude.com/docs/en/plugins/install)
 
 ### Python CLI
 
-在新虚拟环境中从 GitHub 安装。Git 安装需要本机可用的 Git。
+Install from GitHub in a fresh virtual environment. This installation requires Git.
 
 ```sh
 python3 -m venv .venv
@@ -53,15 +53,21 @@ pondux doctor
 pondux storage
 ```
 
-从 `ai-buffett-agent` 升级时，请使用新的虚拟环境，或在原环境先卸载旧包再安装 `pondux`。两个包会安装同名的 `buffett` 入口。发布源码或源码快照也支持本地安装。 [开发与本地安装](docs/development.md#本地开发)
+When upgrading from `ai-buffett-agent`, use a fresh virtual environment or uninstall the old package before installing `pondux` in the same environment. Both packages install the `buffett` command. You can also install from the released source or a source snapshot. [Development and local installation](docs/development.md#本地开发)
 
-## 更新到最新版
+## Choose your SEC contact
 
-从 GitHub Marketplace 安装的用户可以刷新原有来源。
+On your first live SEC lookup in Pondux chat, enter your email or select **Continue and change later** to use the maintainer’s shared contact. In an interactive terminal, type your email and press Enter to save it, or press Enter on an empty line to continue. Pondux remembers your choice in the active data directory. When many installations use the default, all of that traffic lists the maintainer as its contact. Your own email identifies your requests to the SEC. All users are subject to the SEC’s fair-access limits. [SEC access guidance](https://www.sec.gov/about/developer-resources)
 
-### 更新 Codex 插件
+To change it later, ask Pondux to change your SEC email or run `pondux sec-contact` in a terminal. `pondux sec-contact --status` shows the active source without printing the address. Scripts run without a prompt. An existing `SEC_USER_AGENT` overrides the local contact file.
 
-在安装 Pondux 的同一台电脑上打开终端。ChatGPT 桌面端的 Codex 用户也可以使用这些命令。
+## Update to the latest version
+
+If you installed Pondux from a GitHub marketplace, refresh the marketplace you already use.
+
+### Update the Codex plugin
+
+Open a terminal on the same computer where you installed Pondux. These commands also work for Codex users in the ChatGPT desktop app.
 
 ```sh
 codex plugin marketplace upgrade pondux
@@ -69,44 +75,44 @@ codex plugin add pondux@pondux
 codex plugin list --marketplace pondux --json
 ```
 
-查看输出中 `pondux@pondux` 的 `version`，然后新开一个 Codex 聊天。桌面端如果仍显示旧版，重启应用后再试。如果原先固定了 Git 标签或提交，先将 Marketplace 来源切换到新标签或 `main`。 [Codex 更新说明](docs/codex-installation.md#更新和卸载)
+Check the reported `version` for `pondux@pondux`, then start a new Codex chat. If the desktop app still shows the old version, restart it and try again. If your marketplace is pinned to a Git tag or commit, switch its source to the new tag or to `main` first. [Codex update instructions](docs/codex-installation.md#更新和卸载)
 
-### 更新 Claude Code 插件
+### Update the Claude Code plugin
 
 ```sh
 claude plugin marketplace update pondux
 claude plugin update pondux@pondux
 ```
 
-更新后重新启动 Claude Code。要启用自动更新，在 Claude Code 中打开 `/plugin`，在 **Marketplaces** 标签中选择 **Pondux** 并开启自动更新。第三方 Marketplace 默认关闭自动更新。 [Claude Code 更新说明](https://code.claude.com/docs/en/plugins/install#keep-plugins-updated)
+Restart Claude Code after the update. To enable automatic updates, open `/plugin`, select **Pondux** on the **Marketplaces** tab, and turn on auto-update. Third-party marketplaces have auto-update off by default. [Claude Code update instructions](https://code.claude.com/docs/en/plugins/install#keep-plugins-updated)
 
-### 其他安装方式
+### Other installation methods
 
-- **工作区统一安装。** 由管理员同步 GitHub 来源。要立即同步，在 **Admin → Plugins → Marketplaces** 中选择 Pondux 并点击 **Sync now**。 [工作区同步说明](https://learn.chatgpt.com/docs/enterprise/plugin-management#keep-plugins-up-to-date)
-- **本地 Marketplace 或独立 Codex Skill。** 本地 Marketplace 用户先更新原来的源码目录，再从该来源更新 Pondux。手动安装独立 Skill 的用户用新版的完整 `skills/pondux/` 目录替换原安装目录，然后新开一个 Codex 聊天。 [本地安装与更新](docs/codex-installation.md#更新和卸载)
+- **Workspace-managed installation.** Your workspace admin syncs the GitHub source. To sync immediately, the admin can select Pondux under **Admin → Plugins → Marketplaces** and choose **Sync now**. [Workspace sync instructions](https://learn.chatgpt.com/docs/enterprise/plugin-management#keep-plugins-up-to-date)
+- **Local marketplace or standalone Codex Skill.** For a local marketplace, update the original source directory, then update Pondux from that source. For a manually installed Skill, replace the installed directory with the complete new `skills/pondux/` directory and start a new Codex chat. [Local installation and updates](docs/codex-installation.md#更新和卸载)
 
-研究底稿保存在独立数据库中。更新后继续使用原数据目录，可用 `storage` 查看实际路径。 [持久数据与恢复研究](docs/usage.md#持久数据与恢复研究)
+Research memos are stored in a separate database. Keep using the same data directory after an update. Run `storage` to find its location. [Persistent data and research recovery](docs/usage.md#持久数据与恢复研究)
 
-## 在 Codex 中开展研究
+## Run a research session in Codex
 
-在 ChatGPT 桌面应用中用 `@` 或在 Codex CLI 中用 `/skills` 选择 `pondux`，输入「研究英伟达，先查 SEC 披露」。以后选同一入口并输入「更新上次的英伟达研究」，即可读取原底稿并同步新增披露。推理使用当前登录账号的 Codex 额度，Python 负责 SEC 取证、校验、估值复算和存储。
+Use `@` in the ChatGPT desktop app or `/skills` in the Codex CLI to select `pondux`, then ask “Research NVIDIA using SEC filings.” To reuse a memo and sync new disclosures, select the same entry and ask “Update my last NVIDIA memo.” The signed-in Codex session uses your account allowance. Python fetches SEC evidence, validates data, recalculates valuations, and saves the memo.
 
-| Skill | 用途 |
+| Skill | Purpose |
 | --- | --- |
-| `buffett-investing` | 公司研究、证据核验、筛查和投资底稿 |
-| `business-moat` | 竞争优势、持续性和反证 |
-| `financial-forensics` | 盈利质量、正常化现金与重大资金义务 |
-| `intrinsic-valuation` | 现金流折现、敏感性与安全边际 |
+| `buffett-investing` | Company research, evidence checks, screening, and investment memos |
+| `business-moat` | Competitive advantages, durability, and evidence against the thesis |
+| `financial-forensics` | Earnings quality, normalized cash, and material obligations |
+| `intrinsic-valuation` | Discounted cash flow, sensitivity, and margin of safety |
 
-可将材料和草稿保存到本地后续写。先运行 `codex-validate` 检查字段和引证，再运行 `codex-save` 核对证据版本并保存。 [断点续写与预检](docs/usage.md#断点续写与预检)
+You can save prepared materials and drafts to resume later. Run `codex-validate` to check fields and citations, then `codex-save` to check the evidence version and save. [Resuming and validating research](docs/usage.md#断点续写与预检)
 
-## 保存研究结果
+## Research storage
 
-新安装默认使用 `~/.pondux/`，在源码目录直接运行时默认使用项目下的 `.pondux/`。既有旧版数据仍可从原目录读取。用 `pondux storage` 查看实际数据位置，或通过 `PONDUX_DATA_DIR` 和 `--data-dir` 指定持久目录。`buffett` 命令和 `BUFFETT_DATA_DIR` 仍可用于旧脚本。 [升级与数据目录优先级](docs/usage.md#持久数据与恢复研究)
+New installations default to `~/.pondux/`. Direct runs from the source tree default to `.pondux/` in that tree. Existing data is still available from its previous location. Run `pondux storage` to see the active path, or use `PONDUX_DATA_DIR` or `--data-dir` to select a persistent directory. The `buffett` command and `BUFFETT_DATA_DIR` remain available for existing scripts. [Upgrading and data directory precedence](docs/usage.md#持久数据与恢复研究)
 
-## 使用真实数据
+## Work with live data
 
-Pondux 内置默认 SEC 联系方式。可通过 `SEC_USER_AGENT` 或 `pondux storage` 所示的 `sec_contact_file` 指定自己的项目名和有效联系邮箱或网址。以下命令使用真实 SEC 数据。后两条命令在已下载的源码或发布源码快照根目录使用公开示例名单。
+The commands below access live SEC data. Run the final two from the root of a downloaded source tree or release snapshot to use the public sample list.
 
 ```sh
 pondux resolve NVDA
@@ -116,36 +122,40 @@ pondux screen examples/us-large-cap.csv --as-of "$(date +%F)" --sync-sec --outpu
 pondux screen-review screening.json --promotions-template choices.json
 ```
 
-`screen` 复算有证据的财务指标，`screen-review` 对照快筛底稿记录进入深研的取舍。示例名单是 2026 年 11 月 23 日的美国大型上市公司快照。 [批量筛查](docs/usage.md#批量筛查) · [公开示例名单](examples/us-large-cap.csv)
+`screen` computes financial measures from available evidence. `screen-review` records which companies move to deeper research and why. The sample is a snapshot of large US-listed companies as of November 23, 2026. [Batch screening](docs/usage.md#批量筛查) · [Public sample list](examples/us-large-cap.csv)
 
-`monitor` 同步 SEC 并登记研究待办。用 `monitor-status` 查看待办，在已登录的 Codex 会话中用 `codex-prepare --job <编号>` 接手。底稿成功保存后关联到同一待办。 [监测与研究队列](docs/usage.md#定时监测和研究队列)
+`monitor` syncs SEC disclosures and queues research tasks. Run `monitor-status` to see the queue. In a signed-in Codex session, use `codex-prepare --job <id>` to take a task. Saving its memo links it to the task. [Monitoring and the research queue](docs/usage.md#定时监测和研究队列)
 
 ```sh
 pondux monitor examples/us-large-cap.csv --once
 pondux monitor-status --format text
 ```
 
-## 目录结构
+## Repository layout
 
-| 路径 | 内容 |
+| Path | Contents |
 | --- | --- |
-| [buffett/](buffett/) | Python 取证、研究、财务、筛查、监测和存储运行时 |
-| [buffett/skill_resources/](buffett/skill_resources/) | 四个研究 Skill 的方法、模板和计算脚本 |
-| [examples/](examples/) | 公开的美国大型上市公司示例名单 |
-| [skills/pondux/](skills/pondux/) | 可独立安装的 Codex Skill |
-| [plugins/pondux/](plugins/pondux/) | Codex 和 Claude Code 共用的插件 |
-| [tests/](tests/) | 离线自动测试与合成样本 |
-| [docs/](docs/) | 使用、开发和打包指南 |
-| [acceptance/](acceptance/) | 证据盲评工具、SEC 样本清单及合成样本 |
+| [buffett/](buffett/) | Python runtime for evidence, research, financial analysis, screening, monitoring, and storage |
+| [buffett/skill_resources/](buffett/skill_resources/) | Methods, templates, and calculators for four research skills |
+| [examples/](examples/) | Public sample list of large US-listed companies |
+| [skills/pondux/](skills/pondux/) | Standalone Codex skill |
+| [plugins/pondux/](plugins/pondux/) | Shared Codex and Claude Code plugin |
+| [tests/](tests/) | Offline tests and synthetic fixtures |
+| [docs/](docs/) | Usage, development, and packaging guides |
+| [acceptance/](acceptance/) | Blind review tooling, SEC fixture manifests, and synthetic samples |
 
-## 文档
+## Documentation
 
-- [Codex 安装说明](docs/codex-installation.md)涵盖 Marketplace 和独立 Skill 安装、更新与卸载。
-- [使用手册](docs/usage.md)涵盖 SEC 同步、Codex 研究、估值和定时监测。
-- [开发指南](docs/development.md)涵盖测试、纯净版发布构建和离线安装。
+- [Codex installation guide](docs/codex-installation.md) covers Marketplace and standalone skill installation, updates, and removal.
+- [Usage guide](docs/usage.md) covers SEC synchronization, Codex research, valuation, and monitoring.
+- [Development guide](docs/development.md) covers tests, clean release builds, and offline installation.
 
-## 许可证
+## Contributing
+
+We welcome bug reports and pull requests. Before merging an external contribution, we ask its rights holder to grant Pondux permission to distribute it under the AGPL and separate commercial terms. The contributor retains copyright. See the [contribution and signing instructions](CONTRIBUTING.md) and the [Contributor License Agreement](CLA.md).
+
+## License
 
 Copyright © 2026 Pei Xianfeng.
 
-Pondux 的公开版按 [GNU AGPL v3](LICENSE) 授权，适用版本为 `AGPL-3.0-only`。AGPL 允许遵守其条款的商业使用。需要另行约定许可条款时，可申请[商业授权](COMMERCIAL-LICENSING.md)。[第三方资料说明](THIRD_PARTY_NOTICES.md)列明项目引用的外部资料。
+The public edition of Pondux is licensed under the [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`). The AGPL permits commercial use under its terms. A [separate commercial license](COMMERCIAL-LICENSING.md) is available by written agreement. See [third-party references](THIRD_PARTY_NOTICES.md) for the materials cited by the project.

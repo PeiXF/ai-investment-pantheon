@@ -27,6 +27,48 @@ def test_sec_contact_defaults_and_overrides(tmp_path, monkeypatch):
     assert cli.sec_client(config.parent).user_agent == "Other Project other@example.com"
 
 
+@pytest.mark.parametrize("reply, source", [("reader+sec@example.org", "file"), ("", "default")])
+def test_first_live_lookup_remembers_contact_choice(tmp_path, monkeypatch, capsys, reply, source):
+    monkeypatch.delenv("SEC_USER_AGENT", raising=False)
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(cli.sys.stderr, "isatty", lambda: True)
+    replies = iter(["bad address", reply])
+    monkeypatch.setattr("builtins.input", lambda: next(replies))
+    monkeypatch.setattr(cli, "resolve_company", lambda client, query: {"agent": client.user_agent})
+    args = ["--data-dir", str(tmp_path)]
+    for first_lookup in (True, False):
+        assert cli.main([*args, "resolve", "NVDA"]) == 0
+        output = capsys.readouterr()
+        assert json.loads(output.out)["agent"] == (f"Pondux {reply}" if reply else cli.DEFAULT_SEC_USER_AGENT)
+        assert ("Enter a valid email address" in output.err) == first_lookup
+    assert cli.main([*args, "doctor"]) == 0
+    status = json.loads(capsys.readouterr().out)["sec_contact"]
+    assert status["needs_choice"] is False and status["source"] == source
+    assert cli.main([*args, "sec-contact", "later@example.net"]) == 0
+    assert cli.sec_client(tmp_path).user_agent == "Pondux later@example.net"
+
+
+def test_chat_contact_choices_and_noninteractive_lookup(tmp_path, monkeypatch, capsys):
+    monkeypatch.delenv("SEC_USER_AGENT", raising=False)
+    args = ["--data-dir", str(tmp_path)]
+    monkeypatch.setattr("builtins.input", lambda: pytest.fail("unexpected prompt"))
+    assert cli.sec_client(tmp_path).user_agent == cli.DEFAULT_SEC_USER_AGENT
+    assert cli.main([*args, "sec-contact", "--status"]) == 0
+    assert json.loads(capsys.readouterr().out)["needs_choice"] is True
+    assert cli.main([*args, "sec-contact", "--continue"]) == 0
+    assert json.loads(capsys.readouterr().out)["needs_choice"] is False
+    assert cli.main([*args, "sec-contact", "user@example.net"]) == 0
+    assert "user@example.net" not in capsys.readouterr().out
+    for invalid in ("invalid", "user@example.net\r\nX-Test: value", "user@-host.invalid"):
+        assert cli.main([*args, "sec-contact", invalid]) == 1
+        assert cli.sec_client(tmp_path).user_agent == "Pondux user@example.net"
+    monkeypatch.setenv("SEC_USER_AGENT", "My project https://example.com")
+    assert cli.main([*args, "sec-contact", "next@example.com"]) == 0
+    assert json.loads(capsys.readouterr().out)["source"] == "environment"
+    monkeypatch.delenv("SEC_USER_AGENT")
+    assert cli.sec_client(tmp_path).user_agent == "Pondux next@example.com"
+
+
 @pytest.mark.parametrize("installed", (True, False))
 def test_renamed_cli_reuses_the_legacy_database(tmp_path, monkeypatch, capsys, installed):
     from buffett import cli

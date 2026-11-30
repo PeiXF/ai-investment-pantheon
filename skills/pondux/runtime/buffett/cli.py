@@ -2,6 +2,7 @@ import argparse
 import csv
 import json
 import os
+import re
 import shlex
 import sqlite3
 import sys
@@ -25,6 +26,10 @@ from .storage.ledger import attempts_at, memo_index
 
 
 DEFAULT_SEC_USER_AGENT = "Pondux contact.peixf@gmail.com"
+SEC_CONTACT_HINT = (
+    "With the shared SEC contact, traffic from many installations is attributed to the maintainer. "
+    "You can use your own email to identify your requests."
+)
 
 
 def default_data_dir():
@@ -44,14 +49,75 @@ def default_data_dir():
     return legacy if legacy.is_dir() and not current.is_dir() else current
 
 
-def sec_client(data_dir, *, optional=False):
+def read_sec_contact(data_dir):
     user_agent = os.getenv("SEC_USER_AGENT", "").strip()
-    if not user_agent:
+    if user_agent:
+        return "environment", user_agent
+    try:
+        user_agent = (data_dir / "sec-user-agent").read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        user_agent = ""
+    return ("file", user_agent) if user_agent else ("default", DEFAULT_SEC_USER_AGENT)
+
+
+def sec_contact_status(data_dir):
+    source, _ = read_sec_contact(data_dir)
+    needs_choice = source == "default" and not (data_dir / "sec-contact-deferred").exists()
+    return {"source": source, "needs_choice": needs_choice, "change_with": "pondux sec-contact"}
+
+
+def set_sec_email(data_dir, email):
+    email = email.strip(" ")
+    local, _, domain = email.partition("@")
+    if (len(email) > 254 or len(local) > 64 or not re.fullmatch(r"[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+", local)
+            or local.startswith(".") or local.endswith(".") or ".." in local or "." not in domain
+            or not all(re.fullmatch(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?", label)
+                       for label in domain.split("."))):
+        raise ValueError("Enter a valid email address, for example you@example.com.")
+    data_dir.mkdir(parents=True, exist_ok=True)
+    temporary = None
+    try:
+        with NamedTemporaryFile(dir=data_dir, mode="w", encoding="utf-8", delete=False) as handle:
+            temporary = Path(handle.name)
+            handle.write(f"Pondux {email}\n")
+        temporary.replace(data_dir / "sec-user-agent")
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+def defer_sec_contact(data_dir):
+    data_dir.mkdir(parents=True, exist_ok=True)
+    (data_dir / "sec-contact-deferred").touch()
+
+
+def prompt_sec_contact(data_dir):
+    print(SEC_CONTACT_HINT, "Enter your email, or press Enter to continue. "
+          "You can change it later with pondux sec-contact.", file=sys.stderr)
+    while True:
         try:
-            user_agent = (data_dir / "sec-user-agent").read_text(encoding="utf-8").strip()
-        except FileNotFoundError:
-            pass
-    user_agent = user_agent or DEFAULT_SEC_USER_AGENT
+            email = input()
+        except EOFError:
+            return
+        if not email.strip():
+            defer_sec_contact(data_dir)
+            return
+        try:
+            set_sec_email(data_dir, email)
+        except ValueError as error:
+            print(error, file=sys.stderr)
+        else:
+            return
+
+
+def sec_client(data_dir, *, optional=False):
+    source, user_agent = read_sec_contact(data_dir)
+    if source == "default" and user_agent and not (data_dir / "sec-contact-deferred").exists():
+        if sys.stdin.isatty() and sys.stderr.isatty():
+            prompt_sec_contact(data_dir)
+            _, user_agent = read_sec_contact(data_dir)
+        else:
+            print(SEC_CONTACT_HINT, "Set it later with pondux sec-contact.", file=sys.stderr)
     if optional and not user_agent:
         return None
     try:
@@ -177,7 +243,12 @@ def parser():
     root.add_argument("--data-dir", type=Path, default=default_data_dir(), help="持久数据与 SEC 联系配置目录")
     root.add_argument("--db", type=Path, help="覆盖数据目录下的 SQLite 文件")
     sub = root.add_subparsers(dest="command", required=True)
-    sub.add_parser("doctor", help="检查研究技能")
+    sub.add_parser("doctor", help="检查研究技能和 SEC 联系配置")
+    contact = sub.add_parser("sec-contact", help="Set your SEC contact email or continue with the default")
+    choice = contact.add_mutually_exclusive_group()
+    choice.add_argument("email", nargs="?", help="Email to use for SEC requests")
+    choice.add_argument("--continue", dest="defer", action="store_true", help="Continue and change it later")
+    choice.add_argument("--status", action="store_true", help="Show the active contact source")
     value = sub.add_parser("value", help="用插件脚本计算单个 DCF 情景")
     value.add_argument("scenario", type=Path)
     resolve = sub.add_parser("resolve", help="从 SEC 公司目录查找 CIK")
@@ -310,7 +381,21 @@ def execute(args):
                 "sec_contact_file": str(args.data_dir / "sec-user-agent"),
                 "watchlist_file": str(args.data_dir / "watchlist.csv")}
     if args.command == "doctor":
-        return {"skills": Skills(args.skills).check()}
+        contact = sec_contact_status(args.data_dir)
+        if contact["needs_choice"]:
+            contact["note"] = SEC_CONTACT_HINT
+        return {"skills": Skills(args.skills).check(), "sec_contact": contact}
+    if args.command == "sec-contact":
+        if args.email is not None:
+            set_sec_email(args.data_dir, args.email)
+        elif args.defer:
+            defer_sec_contact(args.data_dir)
+        elif not args.status and sys.stdin.isatty() and sys.stderr.isatty():
+            prompt_sec_contact(args.data_dir)
+        result = sec_contact_status(args.data_dir)
+        if result["source"] == "environment":
+            result["note"] = "SEC_USER_AGENT takes precedence over the local contact file."
+        return result
     if args.command == "value":
         return calculate(Skills(args.skills), load_json(args.scenario, decimals=True))
     if args.command == "resolve":

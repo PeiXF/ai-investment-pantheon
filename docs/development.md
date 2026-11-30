@@ -83,7 +83,7 @@ claude plugin validate ./plugins/pondux --strict
 
 开发工作目录中的旧 `skills/ai-buffett/` 可用 `python3 scripts/build_codex_skill.py --legacy` 重新生成，在该命令加 `--check` 核对。公开发布候选包含 `skills/pondux/`。
 
-隔离的 Codex CLI 冒烟脚本使用临时用户目录和工作目录，验证本地目录与临时 Git 仓库的注册、安装、发现、更新和卸载，并在安装缓存中运行合成 DCF。Claude Code 的两条验证命令检查 Marketplace 和插件的清单与入口。离线检查覆盖路由文档、资源及 Python 的研究模式。 [Codex 安装说明](codex-installation.md) · [Claude Code 安装说明](../README.md#claude-code-marketplace)
+隔离的 Codex CLI 冒烟脚本使用临时用户目录和工作目录，验证本地目录与临时 Git 仓库的注册、安装、发现、更新和卸载，并在安装缓存中运行合成 DCF。Claude Code 的两条验证命令检查 Marketplace 和插件的清单与入口。离线检查覆盖路由文档、资源及 Python 的研究模式。 [Codex 安装说明](codex-installation.md) · [Claude Code 安装说明](../README.zh-CN.md#claude-code-marketplace)
 
 ## 构建纯净版发布候选
 

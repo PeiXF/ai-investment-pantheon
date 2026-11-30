@@ -1,6 +1,6 @@
 # 在 Codex 安装 Pondux
 
-[English](../README.en.md#codex-marketplace)
+[English](../README.md#codex-marketplace)
 
 Pondux 的 Marketplace 与插件名称均为 `pondux`，安装标识为 `pondux@pondux`。插件包含 `pondux` 研究入口以及 `buffett-investing`、`business-moat`、`financial-forensics`、`intrinsic-valuation` 四个 Skill。发布源码包含安装文件。安装后使用自己的 Codex 账号开展研究。
 

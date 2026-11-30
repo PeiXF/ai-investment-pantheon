@@ -35,7 +35,7 @@ pondux watch /path/to/watchlist.csv --as-of 2025-01-31 --sync-sec
 - 时间区间按精确起止日匹配，分别标明时点、单季长度、半年、九个月、年度及其他区间。区间类型由天数范围判定，财政季度标签以公司披露为准。应用保留实际单位，避免自动换汇或把累计值与单季值相加。底稿以同申报、同币种、同期间的经营现金流减披露的购置支出，保留两项观察的出处。同一申报同时提供生产性资产购置和固定资产购置时，使用前者计算，避免重复扣除重叠支出。
 - 同步按单进程约每秒 4.8 次请求节流，对暂时错误有限次退避并按需处理 `Retry-After`。多进程并用时，使用方需遵守 SEC 的合计访问频率。SEC 写入采用单次事务。失败排查后重跑原命令即可。
 - `watch` 检查当前快照与同模式底稿快照的差异。`latest_periodic_filing` 显示最近一份正式财报申报，`new_earnings_announcements` 从最近三份业绩公告中列出还未纳入底稿的公告。没有底稿时显示最近可见公告。更早的入库公告可用 `filings` 查询。仅显式指定 `--sync-sec` 时才访问 SEC。观察名单始终零模型调用。加 `--format text` 每家公司输出一行摘要，例如「证据有变化，建议更新底稿 · 底稿 #3 · 新申报 2 份」，尚未导入的公司附上 `pondux sync <CIK>`。
-- 缺少 SEC 联系信息时，报错给出写入 `sec_contact_file` 的完整命令。公司尚未同步时提示 `pondux sync <CIK>`。
+- 首次交互式联网时，输入邮箱保存，或按回车使用维护者的默认邮箱。以后可用 `pondux sec-contact` 更改，`pondux sec-contact --status` 显示配置来源。自动化脚本无需应答。公司尚未同步时提示 `pondux sync <CIK>`。
 
 ## 批量筛查
 
@@ -60,7 +60,7 @@ pondux screen-review screening.json
 
 ## 定时监测和研究队列
 
-配置 SEC 联系信息后，用观察名单启动监测。可选的 `status` 列接受 `active` 和 `paused`。采集按发行人 CIK 去重，暂停、冲突和无效行在运行输出中可见。
+用观察名单启动监测。可选的 `status` 列接受 `active` 和 `paused`。采集按发行人 CIK 去重，暂停、冲突和无效行在运行输出中可见。
 
 ```sh
 pondux monitor examples/us-large-cap.csv --once

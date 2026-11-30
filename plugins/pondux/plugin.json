@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "pondux",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Evidence-based research and valuation for US non-financial companies.",
   "repository": "https://github.com/PeiXF/pondux",
   "extensions": {
