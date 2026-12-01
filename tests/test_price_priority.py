@@ -3,7 +3,7 @@ from decimal import Decimal
 
 import pytest
 
-from buffett.finance.price_priority import assess, normalize_priority, rules, sort_key
+from pantheon.finance.price_priority import assess, normalize_priority, rules, sort_key
 
 
 CUTOFF = "2024-08-19"

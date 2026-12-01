@@ -5,9 +5,9 @@ from urllib.error import HTTPError
 
 import pytest
 
-from buffett.storage.db import database
-from buffett.edgar.facts import facts_at, filings_at
-from buffett.edgar.sec import COMPANY_TICKERS_URL, SecFixture, SecHTTP, filing_rows, is_earnings_announcement, resolve_company, sync
+from pantheon.storage.db import database
+from pantheon.edgar.facts import facts_at, filings_at
+from pantheon.edgar.sec import COMPANY_TICKERS_URL, SecFixture, SecHTTP, filing_rows, is_earnings_announcement, resolve_company, sync
 
 CIK = "9999999999"
 EXAMPLES = Path(__file__).resolve().parents[1] / "tests/fixtures/sec"

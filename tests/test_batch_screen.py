@@ -2,12 +2,12 @@ import json
 from decimal import Decimal
 from pathlib import Path
 
-from buffett.storage import ledger
-from buffett.cli import main
-from buffett.storage.db import database
-from buffett.edgar.sec import cutoff_time
-from buffett.skills import Skills
-from buffett.finance.valuation import plan
+from pantheon.storage import ledger
+from pantheon.cli import main
+from pantheon.storage.db import database
+from pantheon.edgar.sec import cutoff_time
+from pantheon.skills import Skills
+from pantheon.finance.valuation import plan
 
 
 FIXTURES = Path(__file__).parent / "fixtures"

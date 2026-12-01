@@ -1,10 +1,10 @@
-# Contributing to Pondux
+# Contributing to AI Investment Pantheon
 
-Use the [issue forms](https://github.com/PeiXF/pondux/issues/new/choose) for bug reports, questions and suggestions. Follow the [security policy](SECURITY.md) to report a vulnerability privately. For a code or documentation change, open a pull request describing the change and how you tested it.
+Use the [issue forms](https://github.com/PeiXF/ai-investment-pantheon/issues/new/choose) for bug reports, questions and suggestions. Follow the [security policy](SECURITY.md) to report a vulnerability privately. For a code or documentation change, open a pull request describing the change and how you tested it.
 
 ## Sign the CLA
 
-Read the [Pondux Contributor License Agreement v1.0](CLA.md). Each external author signs once for this version by posting the following sentence as a comment on their pull request, using the GitHub account associated with their commits.
+AI Investment Pantheon was formerly named Pondux, and the agreement keeps that name. Read the [Pondux Contributor License Agreement v1.0](CLA.md). Each external author signs once for this version by posting the following sentence as a comment on their pull request, using the GitHub account associated with their commits.
 
 > I have read and agree to the Pondux Contributor License Agreement v1.0.
 
@@ -18,7 +18,7 @@ When enabling the workflow on the default branch, select its **CLA signature** c
 
 ## Test changes
 
-Run `python -m pytest -q`. When runtime code or the Pondux skill changes, run `python -B scripts/build_codex_skill.py` and `python -B scripts/build_codex_marketplace.py` before testing. [Development guide](docs/development.md)
+Run `python -m pytest -q`. When runtime code or the AI Investment Pantheon skill changes, run `python -B scripts/build_codex_marketplace.py` before testing. [Development guide](docs/development.md)
 
 ## 中文说明
 

@@ -7,7 +7,7 @@ import sys
 from copy import deepcopy
 from pathlib import Path
 
-from buffett.cli import main
+from pantheon.cli import main
 
 
 CIK = "9999999999"
@@ -274,11 +274,11 @@ def test_codex_cli_research_quality_through_disclosure_update(tmp_path, monkeypa
 def test_passages_fill_the_codex_budget_instead_of_failing(tmp_path, monkeypatch, capsys):
     import pytest
 
-    from buffett.common import canonical
-    from buffett.edgar.filing_text import excerpt_bytes
-    from buffett.research import workflow
-    from buffett.skills import Skills
-    from buffett.storage.db import database
+    from pantheon.common import canonical
+    from pantheon.edgar.filing_text import excerpt_bytes
+    from pantheon.research import workflow
+    from pantheon.skills import Skills
+    from pantheon.storage.db import database
 
     initial_files, _ = seed_archives(tmp_path)
     data = tmp_path / "app-data"
@@ -306,7 +306,7 @@ def test_passages_fill_the_codex_budget_instead_of_failing(tmp_path, monkeypatch
 
 
 def test_dimensional_facts_yield_to_a_passage_floor_in_priority_order(monkeypatch):
-    from buffett.research import workflow
+    from pantheon.research import workflow
 
     def fact(index, category, form):
         return {"id": f"D-{index}", "accession": "0000000001-25-000001", "tag": "Revenues", "unit": "USD",

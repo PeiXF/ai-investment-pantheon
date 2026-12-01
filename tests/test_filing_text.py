@@ -4,10 +4,10 @@ from pathlib import Path
 
 import pytest
 
-from buffett.storage.db import database
-from buffett.edgar.facts import filings_at
-from buffett.edgar.filing_text import PROFILE_LIMITS, cached_excerpts, excerpt_bytes, fetch_filing_text
-from buffett.edgar.sec import SecFixture, SecHTTP, sync
+from pantheon.storage.db import database
+from pantheon.edgar.facts import filings_at
+from pantheon.edgar.filing_text import PROFILE_LIMITS, cached_excerpts, excerpt_bytes, fetch_filing_text
+from pantheon.edgar.sec import SecFixture, SecHTTP, sync
 
 
 CIK = "9999999999"
@@ -241,7 +241,7 @@ def long_paragraph():
 
 
 def test_long_paragraphs_split_at_sentence_ends_and_keep_key_sentence_whole():
-    from buffett.edgar.filing_text import MAX_BLOCK_LENGTH, blocks_from, split_point
+    from pantheon.edgar.filing_text import MAX_BLOCK_LENGTH, blocks_from, split_point
 
     blocks = blocks_from(f"<p>{long_paragraph()}</p>".encode(), "sample.htm")
     assert len(blocks) == 2 and all(len(row["text"]) <= MAX_BLOCK_LENGTH for row in blocks)
@@ -282,7 +282,7 @@ def test_old_cache_stays_readable_and_refresh_reparses(tmp_path):
 
 
 def test_concentration_ranks_customer_sentences_above_accounting_method_prose():
-    from buffett.edgar.filing_text import topic_blocks
+    from pantheon.edgar.filing_text import topic_blocks
 
     def block(text):
         return {"text": text, "section": "Note 1. Summary of Significant Accounting Policies", "anchor": "", "locator": text[:8]}
@@ -344,7 +344,7 @@ def test_late_annual_amendment_keeps_original_and_newer_quarter_point_in_time(tm
 
 
 def test_prior_year_amendment_does_not_replace_newer_annual_with_earlier_filing_date():
-    from buffett.edgar.filing_text import select_filings
+    from pantheon.edgar.filing_text import select_filings
 
     older = {"accession": "A", "form": "10-K/A", "period_end": "2023-12-31", "available_at": "2025-05-01"}
     current = {"accession": "O", "form": "10-K", "period_end": "2024-12-31", "available_at": "2025-01-29"}

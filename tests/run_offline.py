@@ -43,11 +43,11 @@ def sample_draft(prepared):
 
 def demo(db):
     env = {key: value for key, value in os.environ.items()
-           if key not in {"PONDUX_SKILL_ROOT", "BUFFETT_SKILL_ROOT"}}
+           if key not in {"PANTHEON_SKILL_ROOT", "PONDUX_SKILL_ROOT", "BUFFETT_SKILL_ROOT"}}
 
     def cli(*args, draft=None):
         result = subprocess.run(
-            [sys.executable, "-S", "-m", "pondux", "--db", str(db), *args],
+            [sys.executable, "-S", "-m", "pantheon", "--db", str(db), *args],
             cwd=ROOT, env=env, capture_output=True, encoding="utf-8", check=False,
             input=json.dumps(draft, ensure_ascii=False) if draft is not None else None,
         )
@@ -127,5 +127,5 @@ def demo(db):
 
 
 if __name__ == "__main__":
-    with TemporaryDirectory(prefix="buffett-offline-") as target:
+    with TemporaryDirectory(prefix="pantheon-offline-") as target:
         print(json.dumps(demo(Path(target) / "demo.sqlite3"), ensure_ascii=False, indent=2))

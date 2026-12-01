@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "description": "真实公司回归集清单。原始文件存放在仓库外（默认 ~/.ai-buffett/real-fixtures/），按 SHA-256 命名；files 由 fetch 生成，只记录请求路径、网址、大小和哈希。",
+  "description": "真实公司回归集清单。原始文件存放在仓库外（默认 ~/.pantheon/real-fixtures/），按 SHA-256 命名；files 由 fetch 生成，只记录请求路径、网址、大小和哈希。",
   "companies": [
     {
       "ticker": "NVDA",

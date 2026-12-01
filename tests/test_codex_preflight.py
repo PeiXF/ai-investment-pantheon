@@ -15,7 +15,7 @@ CUTOFF = "2024-08-20T20:15:00Z"
 
 def run(data, *args, code=0, cwd=ROOT):
     result = subprocess.run(
-        [sys.executable, "-m", "buffett", "--data-dir", str(data), *map(str, args)],
+        [sys.executable, "-m", "pantheon", "--data-dir", str(data), *map(str, args)],
         cwd=cwd, env={**os.environ, "PYTHONPATH": str(ROOT)}, capture_output=True, text=True, encoding="utf-8", timeout=15,
     )
     assert result.returncode == code, (result.stdout, result.stderr)

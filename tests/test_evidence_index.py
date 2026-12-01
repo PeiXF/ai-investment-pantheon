@@ -3,8 +3,8 @@
 import json
 from types import SimpleNamespace
 
-from buffett.research.evidence import new_disclosure_ids
-from buffett.research.workflow import research_payload
+from pantheon.research.evidence import new_disclosure_ids
+from pantheon.research.workflow import research_payload
 
 
 def test_codex_materials_include_passages_and_dimensional_values():

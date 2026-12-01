@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from buffett.screening.rank import Rules, rank_universe
+from pantheon.screening.rank import Rules, rank_universe
 
 
 AS_OF = date(2026, 11, 24)

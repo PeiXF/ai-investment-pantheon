@@ -1,0 +1,9 @@
+{
+  "name": "pantheon",
+  "version": "1.0.3",
+  "description": "Evidence-based research and valuation for US non-financial companies.",
+  "displayName": "AI Investment Pantheon",
+  "author": {
+    "name": "AI Investment Pantheon"
+  }
+}

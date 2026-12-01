@@ -1,15 +1,15 @@
 name: Bug report
-description: Report a reproducible problem with Pondux, including SEC data or valuation results.
+description: Report a reproducible problem with AI Investment Pantheon, including SEC data or valuation results.
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        English and 简体中文 are welcome. Use the [private reporting form](https://github.com/PeiXF/pondux/security/advisories/new) for security vulnerabilities. Remove tokens, emails, private paths and research data from public reports.
+        English and 简体中文 are welcome. Use the [private reporting form](https://github.com/PeiXF/ai-investment-pantheon/security/advisories/new) for security vulnerabilities. Remove tokens, emails, private paths and research data from public reports.
   - type: input
     id: version
     attributes:
-      label: Pondux version or commit
+      label: AI Investment Pantheon version or commit
       placeholder: "1.0.3"
     validations:
       required: true
@@ -19,7 +19,6 @@ body:
       label: Installation method
       options:
         - Codex Marketplace
-        - Standalone Codex Skill
         - Claude Code Marketplace
         - Python CLI
         - Source checkout or another method
@@ -43,4 +42,4 @@ body:
     id: environment
     attributes:
       label: Environment and relevant logs
-      description: Include the OS, client and Python versions where relevant. Paste only the relevant, redacted output from the failing command or `pondux doctor`.
+      description: Include the OS, client and Python versions where relevant. Paste only the relevant, redacted output from the failing command or `pantheon doctor`.

@@ -3,13 +3,13 @@ from pathlib import Path
 
 import pytest
 
-from buffett.common import load_json
-from buffett.edgar.sec import SecFixture, sync
-from buffett.research import codex
-from buffett.research.workflow import bridges, show
-from buffett.skills import Skills
-from buffett.storage.db import database
-from buffett.storage.ledger import save_codex_memo
+from pantheon.common import load_json
+from pantheon.edgar.sec import SecFixture, sync
+from pantheon.research import codex
+from pantheon.research.workflow import bridges, show
+from pantheon.skills import Skills
+from pantheon.storage.db import database
+from pantheon.storage.ledger import save_codex_memo
 from run_offline import sample_draft
 
 CIK = "9999999999"

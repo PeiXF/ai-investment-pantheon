@@ -3,7 +3,7 @@ from html import escape
 
 import pytest
 
-from buffett.research.business_check import assess, render_lines
+from pantheon.research.business_check import assess, render_lines
 
 
 EARNING = "Manufacturers purchase embedded factory controllers and pay annual service fees to monitor production lines."

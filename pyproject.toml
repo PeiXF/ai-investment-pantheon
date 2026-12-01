@@ -3,9 +3,9 @@ requires = ["setuptools==80.9.0", "wheel==0.45.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "pondux"
+name = "ai-investment-pantheon"
 version = "1.0.3"
-description = "Evidence-based research on US non-financial companies in Codex"
+description = "Evidence-based research on US non-financial companies, guided by investment masters"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "AGPL-3.0-only"
@@ -16,27 +16,26 @@ dependencies = []
 test = ["pytest==8.4.2"]
 
 [project.scripts]
-pondux = "buffett.cli:main"
-buffett = "buffett.cli:main"
+pantheon = "pantheon.cli:main"
 
 [project.urls]
-Repository = "https://github.com/PeiXF/pondux"
+Repository = "https://github.com/PeiXF/ai-investment-pantheon"
 
 [tool.setuptools]
 include-package-data = false
 
 [tool.setuptools.packages.find]
-include = ["pondux", "buffett", "buffett.*"]
+include = ["pantheon", "pantheon.*"]
 namespaces = false
 
 [tool.setuptools.package-data]
-buffett = [
-    "skill_resources/*/SKILL.md",
-    "skill_resources/*/agents/*.yaml",
-    "skill_resources/*/assets/*.csv",
-    "skill_resources/*/assets/*.md",
-    "skill_resources/*/references/*.md",
-    "skill_resources/*/scripts/*.py",
+pantheon = [
+    "skill_resources/*/*/SKILL.md",
+    "skill_resources/*/*/agents/*.yaml",
+    "skill_resources/*/*/assets/*.csv",
+    "skill_resources/*/*/assets/*.md",
+    "skill_resources/*/*/references/*.md",
+    "skill_resources/*/*/scripts/*.py",
 ]
 
 [tool.pytest.ini_options]

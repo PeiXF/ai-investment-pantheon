@@ -1,7 +1,7 @@
 from datetime import date, timedelta
 
-from buffett.storage.db import database
-from buffett.finance.metrics import (
+from pantheon.storage.db import database
+from pantheon.finance.metrics import (
     CASH, CFO, DEPRECIATION, EQUITY, FINANCE_LEASES, LONG_CURRENT, LONG_DEBT,
     LONG_NONCURRENT, OPERATING_INCOME, PRETAX_INCOME, REVENUE, TAX_EXPENSE,
     TOTAL_DEBT_WITH_LEASES, PredecessorHistory, extract_metrics,
@@ -197,7 +197,7 @@ def test_reconciles_reported_commercial_paper_and_cash_without_zero_fill():
 
 
 def test_supplementary_views_add_leases_investments_and_sbc_without_changing_core_measures():
-    from buffett.finance.metrics import OPERATING_LEASES, SHARE_BASED_COMPENSATION
+    from pantheon.finance.metrics import OPERATING_LEASES, SHARE_BASED_COMPENSATION
 
     with database(":memory:") as connection:
         issuer(connection)

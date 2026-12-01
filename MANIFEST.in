@@ -1,11 +1,10 @@
 graft docs
 graft examples
 graft scripts
-graft skills/pondux
-graft plugins/pondux
+graft plugins/pantheon
 graft tests
 include .agents/plugins/marketplace.json
-include .agents/skills/pondux-local/SKILL.md
+include .agents/skills/pantheon-local/SKILL.md
 include .claude-plugin/marketplace.json
 include .github/workflows/ci.yml
 include .github/ISSUE_TEMPLATE/*.yml

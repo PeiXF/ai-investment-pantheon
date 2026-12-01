@@ -4,15 +4,15 @@ from pathlib import Path
 
 import pytest
 
-from buffett.skills import MODES, PLUGIN_VERSION, VALUATION, VERSIONS, Skills
-from buffett.finance.valuation import calculate, price_stress
+from pantheon.skills import MODES, PLUGIN_VERSION, VALUATION, VERSIONS, Skills
+from pantheon.finance.valuation import calculate, price_stress
 
 
 def test_bundled_skill_links_and_loading(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
     skills = Skills()
-    assert skills.root == Path(__file__).resolve().parents[1] / "buffett" / "skill_resources"
+    assert skills.root == Path(__file__).resolve().parents[1] / "pantheon" / "skill_resources"
     assert set(skills.check()) == set(VERSIONS)
     for mode, selected in MODES.items():
         assert {item.split("/")[0] for item in skills.for_research(mode)} == set(selected)
@@ -32,15 +32,36 @@ def test_missing_skill_and_incompatible_manifest(tmp_path, monkeypatch):
 
 
 def test_renamed_and_legacy_plugin_manifests_remain_compatible(tmp_path, monkeypatch):
-    legacy, current = tmp_path / "legacy", tmp_path / "current"
-    for root, name in ((legacy, "ai-buffett"), (current, "pondux")):
+    legacy, previous, current = tmp_path / "legacy", tmp_path / "previous", tmp_path / "current"
+    for root, name in ((legacy, "ai-buffett"), (previous, "pondux"), (current, "pantheon")):
         (root / "skills").mkdir(parents=True)
         (root / "plugin.json").write_text(json.dumps({"name": name, "version": PLUGIN_VERSION}), encoding="utf-8")
     monkeypatch.setenv("BUFFETT_SKILL_ROOT", str(legacy))
     assert Skills().root == legacy / "skills"
-    monkeypatch.setenv("PONDUX_SKILL_ROOT", str(current))
+    monkeypatch.setenv("PONDUX_SKILL_ROOT", str(previous))
+    assert Skills().root == previous / "skills"
+    monkeypatch.setenv("PANTHEON_SKILL_ROOT", str(current))
     assert Skills().root == current / "skills"
     assert Skills(legacy / "skills").root == legacy / "skills"
+
+
+def test_masters_and_specialists_layout(tmp_path):
+    skills = Skills()
+    assert skills.location("buffett-investing") == skills.root / "masters" / "buffett"
+    for name in ("business-moat", "financial-forensics", "intrinsic-valuation"):
+        assert skills.location(name) == skills.root / "specialists" / name
+
+    flat = tmp_path / "flat"
+    for name in VERSIONS:
+        source = skills.location(name)
+        for path in source.rglob("*"):
+            if path.is_file():
+                target = flat / name / path.relative_to(source)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(path.read_bytes())
+    installed = Skills(flat)
+    assert {name: installed.location(name) for name in VERSIONS} == {name: flat / name for name in VERSIONS}
+    assert set(installed.check()) == set(VERSIONS)
 
 
 def test_dcf_contract():

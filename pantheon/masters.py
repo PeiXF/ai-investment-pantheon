@@ -1,0 +1,208 @@
+"""Investment masters who lead research on the shared evidence platform.
+
+Every master shares the SEC evidence pipeline, the core draft fields, storage and the specialist skills. A master
+adds its own skill under skill_resources/masters/<key>/, the research modes it supports with the resources each mode
+loads, and optional draft sections that Python checks, counts toward completeness and renders in the memo.
+"""
+
+from dataclasses import dataclass
+from types import MappingProxyType
+from typing import Callable
+
+from .finance import owner_earnings
+from .research.claims import validate_qualitative_text
+from .research.draft import DraftValidationError, evidence_ids
+
+RESEARCH_MODES = ("screen", "moat", "financial", "full")
+# Evidence beyond what every research mode collects. "proxy" adds the newest definitive proxy statement (DEF 14A):
+# executive pay design, performance metrics and related-person transactions.
+EVIDENCE_SOURCES = ("proxy",)
+MOAT, FINANCE, VALUATION = SPECIALISTS = ("business-moat", "financial-forensics", "intrinsic-valuation")
+
+
+def _no_gaps(result):
+    return []
+
+
+def _no_lines(result, *, cited, escape):
+    return []
+
+
+@dataclass(frozen=True)
+class Section:
+    """A draft field that one master adds to the core draft.
+
+    check(value, evidence_by_id) returns the result saved in the memo document under the same name, or raises a
+    validation error. A null value is checked only in the listed modes. gaps(result) lists what keeps the memo from
+    being complete, and render(result, cited=..., escape=...) returns its Markdown lines.
+    """
+
+    name: str
+    title: str
+    instructions: str
+    check: Callable
+    modes: frozenset = frozenset()
+    gaps: Callable = _no_gaps
+    render: Callable = _no_lines
+
+
+@dataclass(frozen=True)
+class Master:
+    """An investment master: the skill that leads the research and what the master adds to the draft.
+
+    evidence pairs an extra evidence source with the research modes that collect it, e.g. ("proxy", ("full",)).
+    """
+
+    key: str
+    name: str
+    skill: str
+    modes: MappingProxyType
+    sections: tuple = ()
+    evidence: tuple = ()
+
+    def sources(self, mode):
+        """The extra evidence sources this master collects in a research mode."""
+        return tuple(source for source, modes in self.evidence if mode in modes)
+
+    def plan(self, mode):
+        """The skills and resources this master loads for a research mode."""
+        if mode not in self.modes:
+            raise ValueError(f"{self.name}不支持 {mode} 研究模式，可选：{'、'.join(self.modes)}")
+        return self.modes[mode]
+
+
+def research_plan(plan):
+    return MappingProxyType({mode: MappingProxyType({skill: tuple(resources) for skill, resources in skills.items()})
+                             for mode, skills in plan.items()})
+
+
+def qualitative_section(name, title, question, *, modes=()):
+    """A section answered in evidence-backed prose: {"text": ..., "citations": [...]} or null."""
+    required = [mode for mode in RESEARCH_MODES if mode in modes]
+    instructions = (f'{name} 回答：{question}。格式为 {{"text": "基于证据的分析", "citations": ["实际证据 ID"]}}。'
+                    + (f"{'、'.join(required)} 模式须作答；" if required else "")
+                    + "证据不足时填 null，并在首要缺口说明需要补查的资料。\n")
+
+    def check(value, evidence_by_id):
+        if value is None:
+            return {"status": "missing"}
+        ids = evidence_ids(value, "citations")
+        if not isinstance(value, dict) or value.keys() != {"text", "citations"}:
+            raise DraftValidationError.at("", f"{title}需要 text 和 citations 两个字段", ids)
+        if not isinstance(value["text"], str) or not value["text"].strip():
+            raise DraftValidationError.at("text", f"{title}需要填写具体内容", ids)
+        try:
+            validate_qualitative_text(value["text"])
+        except ValueError as error:
+            raise DraftValidationError.at("text", str(error), ids) from None
+        citations = value["citations"]
+        if (not isinstance(citations, list) or not citations
+                or not all(isinstance(key, str) and key in evidence_by_id and not evidence_by_id[key].get("ambiguous")
+                           for key in citations)
+                or all(key.startswith("F-") for key in citations)):
+            raise DraftValidationError.at("citations", f"{title}需要引用本次可用的财务、计算或正文证据，申报索引不足以支持判断",
+                                          ids)
+        return {"status": "ready", "text": value["text"], "citations": citations}
+
+    def gaps(result):
+        return [f"缺少有据的{title}"] if result["status"] == "missing" else []
+
+    def render(result, *, cited, escape):
+        return [cited(result["text"], result["citations"])] if result["status"] == "ready" else [escape("待补证")]
+
+    return Section(name, title, instructions, check, frozenset(modes), gaps, render)
+
+
+OWNER_EARNINGS_INSTRUCTIONS = """\
+financial、full 的 owner_earnings 在有证据时提供净利润起点和维护投入的指定情景。字段为 net_income_id、depreciation_id、shares_id、adjustments、low_basis、maintenance_capex、working_capital。保留已核对的字段，缺少的来源编号或估算填 null。
+净利润和折旧摊销取同一全年申报。股数取同份申报同期间的股数证据。adjustments 可为空数组；单项为 {evidence_id,direction,reason,citations}，只处理经证据确认的税后终止经营，direction 取 add 或 subtract。
+low_basis 为较早的可比全年 {net_income_id,depreciation_id,adjustments} 或 null。null 表示同盈利基础的支出压力情景，不能称为真实低谷。
+maintenance_capex 和 working_capital 分别为 {normal,low,rationale,citations}。normal、low 是十进制 USD 字符串，用证据说明估算，不能把披露的总资本开支直接当作维护投入。working_capital 是为维持经营仍需的增量投入，避免重复扣减。缺少可靠依据的子项填 null，并在首要缺口说明需核查的附注、经营指标或合理范围。
+"""
+
+
+def _owner_earnings_gaps(cash):
+    if cash["status"] == "仅限指定情景":
+        return []
+    return [f"股东盈余待核查{item}" for item in cash["missing"]]
+
+
+BUFFETT = Master(
+    key="buffett",
+    name="沃伦·巴菲特",
+    skill="buffett-investing",
+    modes=research_plan({
+        "screen": {"buffett-investing": ()},
+        "moat": {"buffett-investing": (), MOAT: ("references/moat-evidence.md", "assets/moat-handoff.md")},
+        "financial": {
+            "buffett-investing": ("references/financial-review.md",),
+            FINANCE: ("references/financial-review.md", "assets/valuation-handoff.md"),
+        },
+        "full": {
+            "buffett-investing": ("references/decision-framework.md", "references/evidence-and-handoff.md",
+                                  "references/financial-review.md", "references/update-workflow.md",
+                                  "assets/investment-memo.md", "assets/research-baseline.md"),
+            MOAT: ("references/moat-evidence.md", "assets/moat-handoff.md"),
+            FINANCE: ("references/financial-review.md", "assets/valuation-handoff.md"),
+        },
+    }),
+    sections=(
+        Section("owner_earnings", "股东盈余", OWNER_EARNINGS_INSTRUCTIONS, owner_earnings.calculate,
+                modes=frozenset({"financial", "full"}), gaps=_owner_earnings_gaps, render=owner_earnings.render_lines),
+    ),
+)
+
+MUNGER = Master(
+    key="munger",
+    name="查理·芒格",
+    skill="munger-investing",
+    modes=research_plan({
+        "screen": {"munger-investing": ("references/inversion.md",)},
+        "moat": {
+            "munger-investing": ("references/inversion.md",),
+            MOAT: ("references/moat-evidence.md", "assets/moat-handoff.md"),
+        },
+        "financial": {
+            "munger-investing": ("references/incentives.md",),
+            FINANCE: ("references/financial-review.md", "assets/valuation-handoff.md"),
+        },
+        "full": {
+            "munger-investing": ("references/decision-framework.md", "references/inversion.md",
+                                 "references/incentives.md", "references/misjudgment-checklist.md",
+                                 "assets/investment-memo.md"),
+            MOAT: ("references/moat-evidence.md", "assets/moat-handoff.md"),
+            FINANCE: ("references/financial-review.md", "assets/valuation-handoff.md"),
+        },
+    }),
+    sections=(
+        qualitative_section("inversion", "反向检验",
+                            "反过来想，什么情况最可能让这家公司或这笔投资造成永久性损失，最早会出现什么信号",
+                            modes=("screen", "moat", "full")),
+        qualitative_section("incentives", "激励检验",
+                            "管理层和关键参与者被什么激励驱动，这些激励会把行为推向有利还是有损长期股东的方向",
+                            modes=("financial", "full")),
+    ),
+    evidence=(("proxy", ("financial", "full")),),
+)
+
+DEFAULT_MASTER = BUFFETT.key
+MASTERS = MappingProxyType({master.key: master for master in (BUFFETT, MUNGER)})
+
+
+def get(key):
+    if key not in MASTERS:
+        raise ValueError(f"未知大师 {key!r}，可选：{'、'.join(MASTERS)}")
+    return MASTERS[key]
+
+
+def of_document(document):
+    """The master of a saved memo. Memos saved before masters were recorded belong to Buffett."""
+    return MASTERS.get((document.get("settings") or {}).get("master", DEFAULT_MASTER))
+
+
+def describe():
+    return [{"key": master.key, "name": master.name, "skill": master.skill, "modes": list(master.modes),
+             "sections": [section.name for section in master.sections],
+             "evidence": {source: list(modes) for source, modes in master.evidence},
+             "default": master.key == DEFAULT_MASTER}
+            for master in MASTERS.values()]

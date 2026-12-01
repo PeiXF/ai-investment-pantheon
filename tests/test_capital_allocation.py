@@ -1,4 +1,4 @@
-from buffett.finance import capital_allocation as allocation
+from pantheon.finance import capital_allocation as allocation
 
 
 def filing(accession, year, *, available=None, form="10-K"):

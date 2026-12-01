@@ -1,0 +1,16 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "pantheon",
+  "version": "1.0.3",
+  "description": "Evidence-based research and valuation for US non-financial companies.",
+  "repository": "https://github.com/PeiXF/ai-investment-pantheon",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "AI Investment Pantheon",
+        "shortDescription": "Evidence-based stock research",
+        "category": "Finance"
+      }
+    }
+  }
+}
