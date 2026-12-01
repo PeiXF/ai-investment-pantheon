@@ -64,8 +64,8 @@ pantheon/skill_resources/
 
 | Skill | 源目录 | 版本 | 职责 |
 | --- | --- | --- | --- |
-| `buffett-investing` | `masters/buffett/` | 0.4.2 | 研究流程、证据核验及底稿模板 |
-| `munger-investing` | `masters/munger/` | 0.1 | 能力圈与“太难”、反向检验、激励检验和误判自查 |
+| `buffett-investing` | `masters/buffett/` | 0.4.3 | 研究流程、证据核验及底稿模板 |
+| `munger-investing` | `masters/munger/` | 0.1.1 | 能力圈与“太难”、反向检验、激励检验和误判自查 |
 | `business-moat` | `specialists/business-moat/` | 0.2 | 护城河和反证 |
 | `financial-forensics` | `specialists/financial-forensics/` | 0.2 | 财务质量、正常化现金和义务 |
 | `intrinsic-valuation` | `specialists/intrinsic-valuation/` | 0.2.1 | DCF 方法和独立计算脚本 |
@@ -89,6 +89,20 @@ Skill 名称与源目录的对应关系由 `pantheon/skills.py` 的 `SOURCES` �
 - `sections`：该大师在通用字段之外要求的底稿专属字段。每项说明如何向模型提出要求、如何校验、缺失时记入哪些完成度缺口，以及在报告中如何显示。巴菲特的 `owner_earnings`（股东盈余）是带计算的专属字段。只需文字论证加证据引用的字段，可用 `qualitative_section` 直接声明，例如芒格的 `inversion`（反向检验）和 `incentives`（激励检验）。
 
 底稿、研究链、基线和监测待办都按大师分开保存。数据库第 7 版在 `research_attempt`、`memo` 和 `research_job` 中加入 `master` 列，升级前的研究记为巴菲特。命令行的 `codex-prepare`、`codex-validate`、`codex-save`、`show`、`memos`、`watch`、`screen-review` 和 `monitor` 支持 `--master`，省略时为巴菲特，原有用法和底稿格式不变。`pantheon masters` 列出已登记的大师。
+
+Skill 的路由不重叠：没有点名大师的公司研究和投资建议由研究入口 `pantheon` 召开投资委员会，大师 Skill 的描述限定为用户点名该大师时使用，触发语互不相同。[`tests/test_masters.py`](../tests/test_masters.py) 核对这几条。
+
+### 投资委员会
+
+[`pantheon/research/committee.py`](../pantheon/research/committee.py) 让几位大师用同一份证据各自研究同一家公司，再由主席比较。没有点名大师的研究默认召开委员会，委员为全体支持该模式的大师，也可以用 `--members` 指定至少两位。
+
+- **共用证据。** [`workflow.build_panel`](../pantheon/research/workflow.py) 只构建一次证据：采集任一委员要求的额外证据（例如芒格的代理声明），按最长的委员说明分配正文段落预算，使每位委员的材料都不超过上限。没有要求代理声明的委员只收到一条说明，告诉它这些段落是共用证据，不加载其他大师的方法。每位委员的说明、专属字段和指纹各自独立，设置中记录 `committee` 委员名单，单人研究的说明和证据不变。
+- **独立撰写。** `committee-prepare` 写出委员会清单 `committee.json` 和每位委员一份材料，并给出可直接交给子 agent 的 `brief`。材料放在按 `research_key` 命名的 `run-<前缀>/` 目录，证据或基线变化后换新目录，旧底稿不会混进新一轮。委员底稿按单人底稿的同一套规则校验（`memo_document`），委员材料不能用 `codex-validate` 或 `codex-save` 处理。
+- **主席汇总。** `committee-chair` 在全部委员通过后，从各份底稿提取可比字段：经完成度校正的研究状态、证据把握、结论、最强反证、改变判断的条件和首要缺口，并统计意见分布。主席材料的键由委员会 `research_key` 和每份委员底稿的摘要算出，之后改动任何委员底稿，预检和保存都会返回过期。主席汇总的 `consensus` 和 `disagreements` 只能引用相应委员底稿引用过的证据；委员研究状态不同时，至少要有一条分歧，并涵盖每种研究状态的委员。主席不另给委员会研究状态，一致与否由程序判定。
+- **存储。** 数据库第 8 版新增 `committee` 和 `committee_member` 两张表。委员底稿存入 `memo`，`backend` 为 `committee`，不进入任何大师的单人研究链、监测基线、快筛对照和 `audit` 汇总；下一次同样委员组成的委员会以上次委员会为基线，每位委员以自己在上次委员会中的底稿为基线。`committee-save` 在同一事务里重新核对证据、全部委员底稿和主席汇总后一并保存。
+- **报告。** `committee-show --format markdown` 并列显示委员意见、主席汇总、共识、分歧及下一步证据，并给出查看每位委员全文的命令。委员底稿的报告标出所属委员会，后续命令指向委员会。
+
+Claude Code 能为每位委员开一个子 agent 并行撰写，委员之间看不到彼此的底稿。Codex 在同一对话里依次撰写，独立性靠流程约束：按顺序写、每位预检通过后再写下一位、不回看也不改动已通过的底稿，没有技术隔离。主席材料与委员底稿绑定，能发现生成主席材料之后对委员底稿的改动。监测待办、批量筛查和观察名单暂不支持委员会。
 
 ### 证据分级与审计
 
@@ -115,7 +129,8 @@ python3 acceptance/blind_review.py score work/pair.json work/grades.json --key w
 1. 在 `pantheon/skill_resources/masters/<key>/` 下编写该大师的 `SKILL.md`，`name` 用 `<key>-investing` 形式，并按需添加 `references/`、`assets/`、`scripts/` 和 `agents/`。删除目录中的 `.gitkeep`。
 2. 在 `pantheon/skills.py` 的 `VERSIONS` 中登记该 Skill 的方法版本，在 `scripts/build_codex_marketplace.py` 的 `METHODS` 中登记源目录。大师排在专业 Skill 之前。
 3. 在 `pantheon/masters.py` 中定义该大师的 `Master`，写明 `modes` 和 `sections`，再加入 `MASTERS`。
-4. 重新生成 Marketplace，运行自动测试。[`tests/test_masters.py`](../tests/test_masters.py) 会核对注册表与 Skill 目录、底稿字段是否一致。
+4. 大师 Skill 的 `description` 限定为用户点名该大师时使用，并写明两个只属于该大师的触发语，与正文「视为进入」一行一致。新大师自动加入默认的投资委员会。
+5. 重新生成 Marketplace，运行自动测试。[`tests/test_masters.py`](../tests/test_masters.py) 会核对注册表与 Skill 目录、底稿字段和路由是否一致。
 
 这些方法源于原 AI Buffett 0.4.1 插件发行包。仓库保留每个研究方法的一份源文件，Marketplace 安装包由该目录生成。
 

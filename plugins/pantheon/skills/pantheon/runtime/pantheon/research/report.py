@@ -261,11 +261,30 @@ def _price_lines(assessment):
     return lines
 
 
+def committee_commands(cik, as_of, mode, members, *, member=None):
+    """Commands that continue a committee; a member memo also gets the command that shows its raw JSON."""
+    default = [key for key, master in masters.MASTERS.items() if mode in master.modes]
+    chosen = "" if list(members) == default else f" --members {','.join(members)}"
+    scope = f"{cik} --as-of {cutoff_argument(as_of)} --mode {mode}"
+    commands = [
+        ("用新披露更新委员会", f'pantheon committee-prepare {cik} --as-of "$(date +%F)" --mode {mode}{chosen}'),
+        ("同一证据上重开委员会", f"pantheon committee-prepare {scope}{chosen} --revise"),
+        ("查看委员会汇总", f"pantheon committee-show {scope}{chosen} --format markdown"),
+    ]
+    if member is not None:
+        commands.append(("查看本委员底稿的原始 JSON", f"pantheon show {scope} --master {shlex.quote(member)} --backend committee"))
+    if mode != "full":
+        commands.append(("扩展为完整研究的委员会", commands[0][1].replace(f"--mode {mode}", "--mode full")))
+    return [f"- {label}：`{command}`" for label, command in commands]
+
+
 def _next_commands(document):
     """Commands that continue this memo, so readers need not reconstruct the CLI scope from JSON."""
     settings = document.get("settings", {})
     mode, backend = settings.get("mode") or "full", settings.get("backend")
     master = settings.get("master", DEFAULT_MASTER)
+    if members := settings.get("committee"):
+        return committee_commands(document["cik"], document["as_of"], mode, members, member=master)
     chosen = "" if master == DEFAULT_MASTER else f" --master {shlex.quote(master)}"
     cik = document["cik"]
     stem = cik if master == DEFAULT_MASTER else f"{cik}-{master}"
@@ -306,6 +325,9 @@ def render(document):
     if mode:
         details.insert(1, f"**范围** {_text(MODE_LABELS.get(mode, mode))}")
     details.insert(1, f"**大师** {_text(master.name if master else settings['master'])}")
+    if members := settings.get("committee"):
+        names = [masters.MASTERS[key].name if key in masters.MASTERS else key for key in members]
+        details.insert(2, f"**投资委员会** {_text('、'.join(names))}")
     if monitor_job := document.get("monitor_job"):
         details.append(f"**监测待办** #{monitor_job['job_id']}")
     lines.append(" · ".join(details))

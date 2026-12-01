@@ -151,7 +151,31 @@ CREATE INDEX research_scope ON research_attempt (cik, master, mode, backend, sta
 DROP INDEX IF EXISTS memo_scope;
 CREATE INDEX memo_scope ON memo (cik, master, mode, backend, as_of DESC, id DESC);
 """
-SCHEMA_VERSION = 7
+
+
+# An investment committee: members write memos independently on one evidence package (saved in memo with
+# backend 'committee', so they never join a master's own research chain) and a chair compares them.
+COMMITTEE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS committee (
+    id INTEGER PRIMARY KEY,
+    cik TEXT NOT NULL REFERENCES company(cik),
+    mode TEXT NOT NULL,
+    members TEXT NOT NULL,
+    as_of TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    baseline_id INTEGER REFERENCES committee(id),
+    document TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS committee_scope ON committee (cik, mode, members, as_of DESC, id DESC);
+CREATE TABLE IF NOT EXISTS committee_member (
+    committee_id INTEGER NOT NULL REFERENCES committee(id),
+    master TEXT NOT NULL,
+    memo_id INTEGER NOT NULL UNIQUE REFERENCES memo(id),
+    PRIMARY KEY (committee_id, master)
+);
+"""
+SCHEMA_VERSION = 8
 
 
 @contextmanager
@@ -190,6 +214,8 @@ def database(path, *, read_only=False):
                                      "PRAGMA user_version = 6; COMMIT;")
         if version < 7:
             connection.executescript(f"BEGIN IMMEDIATE; {MASTER_SCHEMA} PRAGMA user_version = 7; COMMIT;")
+        if version < 8:
+            connection.executescript(f"BEGIN IMMEDIATE; {COMMITTEE_SCHEMA} PRAGMA user_version = 8; COMMIT;")
         yield connection
     finally:
         connection.close()

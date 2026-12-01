@@ -1,11 +1,19 @@
 {
   "name": "pantheon",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Evidence-based research and valuation for US non-financial companies.",
+  "author": {
+    "name": "Xianfeng Pei",
+    "url": "https://github.com/PeiXF"
+  },
+  "homepage": "https://github.com/PeiXF/ai-investment-pantheon",
+  "repository": "https://github.com/PeiXF/ai-investment-pantheon",
   "skills": "./skills/",
   "interface": {
     "displayName": "AI Investment Pantheon",
     "shortDescription": "Evidence-based stock research",
-    "category": "Finance"
+    "category": "Finance",
+    "developerName": "Xianfeng Pei",
+    "websiteURL": "https://github.com/PeiXF/ai-investment-pantheon"
   }
 }

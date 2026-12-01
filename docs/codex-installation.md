@@ -34,7 +34,7 @@ codex plugin add pantheon@pantheon
 
 ## 首次使用
 
-新开一个 Codex 会话。在桌面输入 `@` 打开选择器，在 CLI 输入 `/skills` 或 `$`。选择 **AI Investment Pantheon** 插件的 `pantheon` 研究入口后，可输入「研究英伟达，先查 SEC 披露并说明最重要的反证」。要用芒格的方法，输入「用芒格的方法研究英伟达」。也可以从同一插件选择五个研究 Skill。 [技能选择器说明](https://learn.chatgpt.com/docs/skills-and-plugins)
+新开一个 Codex 会话。在桌面输入 `@` 打开选择器，在 CLI 输入 `/skills` 或 `$`。选择 **AI Investment Pantheon** 插件的 `pantheon` 研究入口后，可输入「研究英伟达，先查 SEC 披露并说明最重要的反证」。没有点名大师时，入口会召开投资委员会，由各位大师独立研究后再由主席汇总。要只用芒格的方法，输入「用芒格的方法研究英伟达」。也可以从同一插件选择五个研究 Skill。 [技能选择器说明](https://learn.chatgpt.com/docs/skills-and-plugins)
 
 首次请求真实 SEC 数据时，可直接使用 AI Investment Pantheon 的内置 SEC 联系方式。想看看别的公司也可以要求检查美国大型上市公司名单。以后可以选择同一研究入口并输入「更新上次的英伟达研究」。登录的 Codex 会话使用当前账户额度研究，Python 负责 SEC 证据、估值复算、底稿校验和保存。
 

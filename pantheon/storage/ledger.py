@@ -84,6 +84,45 @@ def _insert_memo(connection, attempt, document, created_at):
     )
 
 
+COMMITTEE_BACKEND = "committee"
+
+
+def latest_committee(connection, cik, mode, cutoff, *, members=None):
+    """The latest committee for a company and mode, optionally with exactly these members in registry order."""
+    panel = canonical(list(members)) if members is not None else None
+    return connection.execute(
+        """SELECT * FROM committee WHERE cik = ? AND mode = ? AND (? IS NULL OR members = ?) AND as_of <= ?
+           ORDER BY as_of DESC, id DESC LIMIT 1""",
+        (cik, mode, panel, panel, cutoff),
+    ).fetchone()
+
+
+def committee_memos(connection, committee_id):
+    """Member memo rows of a committee, keyed by master."""
+    rows = connection.execute(
+        """SELECT c.master AS member, m.* FROM committee_member AS c JOIN memo AS m ON m.id = c.memo_id
+           WHERE c.committee_id = ? ORDER BY c.rowid""", (committee_id,),
+    )
+    return {row["member"]: row for row in rows}
+
+
+def save_committee(connection, scope, documents, committee_document):
+    """Save every member memo and the committee in the caller's transaction; return (committee ID, memo IDs)."""
+    cik, mode = scope
+    memo_ids = {master: save_codex_memo(connection, (cik, mode, COMMITTEE_BACKEND), document, master=master)
+                for master, document in documents.items()}
+    document = {**committee_document, "member_memos": memo_ids}
+    committee_id = connection.execute(
+        """INSERT INTO committee (cik, mode, members, as_of, fingerprint, created_at, baseline_id, document)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+        (cik, mode, canonical(document["members"]), document["as_of"], document["fingerprint"], now(),
+         document["baseline_id"], canonical(document)),
+    ).lastrowid
+    connection.executemany("INSERT INTO committee_member (committee_id, master, memo_id) VALUES (?, ?, ?)",
+                           [(committee_id, master, memo_id) for master, memo_id in memo_ids.items()])
+    return committee_id, memo_ids
+
+
 def save_codex_memo(connection, scope, document, *, job_id=None, master=DEFAULT_MASTER):
     timestamp = now()
     attempt = connection.execute(

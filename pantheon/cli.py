@@ -13,12 +13,12 @@ from . import masters
 from .common import load_json, reject_constant
 from .edgar.facts import facts_at, filings_at
 from .edgar.filing_text import fetch_filing_text
-from .edgar.sec import ACCESSION, SecFixture, SecHTTP, cik_number, resolve_company, sync
+from .edgar.sec import ACCESSION, SecFixture, SecHTTP, cik_number, cutoff_display, resolve_company, sync
 from .finance import scenario_template
 from .finance.valuation import calculate
 from .monitoring import scheduler as monitor
 from .monitoring.watch import check_watchlist, watch_text
-from .research import audit as memo_audit, codex, report
+from .research import audit as memo_audit, codex, committee, report
 from .research.workflow import show
 from .screening import universe as screen
 from .masters import DEFAULT_MASTER, MASTERS, RESEARCH_MODES as MODES
@@ -147,13 +147,15 @@ def accession_number(value):
     return value
 
 
-def fetch_for_research(connection, args):
+def fetch_for_research(connection, args, extras=None):
     if args.cached_only:
         return None
+    if extras is None:
+        extras = masters.get(args.master).sources(args.mode)
     company = connection.execute("SELECT dataset FROM company WHERE cik = ?", (cik_number(args.cik),)).fetchone()
     if company and company["dataset"] == "sec" and (client := sec_client(args.data_dir, optional=True)):
         return fetch_filing_text(connection, client, args.cik, args.as_of, args.mode, accessions=args.filing,
-                                 extras=masters.get(args.master).sources(args.mode))
+                                 extras=extras)
     return None
 
 
@@ -175,6 +177,8 @@ def draft_scope(args):
             args.revise)):
         raise ValueError("--prepared 已记录研究范围，请勿同时指定 CIK 或研究范围参数")
     prepared = load_json(args.prepared.expanduser())
+    if isinstance(prepared, dict) and "committee" in prepared:
+        raise ValueError("这是投资委员会的委员材料，请用 committee-validate 预检，最后由 committee-save 统一保存")
     request = prepared.get("request") if isinstance(prepared, dict) else None
     if (not isinstance(request, dict) or request.get("version") != 1
             or not isinstance(prepared.get("research_key"), str)):
@@ -239,6 +243,43 @@ def execute_draft(args):
         return handler(connection, Skills(args.skills), draft=draft, spec=spec, **request)
 
 
+def execute_committee(args):
+    run, scope = committee_scope(args)
+    drafts = committee_drafts(run, [*scope["members"], "chair"])
+    skills = Skills(args.skills)
+    database_option = f"pantheon --db {shlex.quote(str(args.db))}"
+    prepared = shlex.quote(str(run))
+    if args.command == "committee-validate":
+        with database(args.db, read_only=True) as connection:
+            if args.member:
+                return committee.validate(connection, skills, scope, drafts, member=args.member)
+            chair_draft, key = committee_chair_inputs(run, drafts)
+            return committee.validate(connection, skills, scope, drafts, chair=chair_draft, chair_materials_key=key)
+    if args.command == "committee-chair":
+        with database(args.db, read_only=True) as connection:
+            result = committee.chair(connection, skills, scope, drafts)
+        if result["status"] != "ready":
+            return result
+        path = run / CHAIR_MATERIALS
+        write_prepared(path, result)
+        return {"status": "ready", "research_key": result["research_key"], "chair": str(path),
+                "pages": len(codex.pages(result)), "agreement": result["research"]["agreement"],
+                "next": f"codex-page {shlex.quote(str(path))} --page 1", "draft": str(run / "drafts" / "chair.json"),
+                "preflight": f"{database_option} committee-validate --prepared {prepared} --chair",
+                "save": f"{database_option} committee-save --prepared {prepared}"}
+    chair_draft, key = committee_chair_inputs(run, drafts)
+    if key is None:
+        raise ValueError("还没有主席材料。请先运行 committee-chair，再写主席汇总")
+    if chair_draft is None:
+        raise ValueError(f"尚未提交主席汇总：{run / 'drafts' / 'chair.json'}")
+    with database(args.db) as connection:
+        result = committee.save(connection, skills, scope, drafts, chair_draft, key)
+    chosen = "" if list(scope["members"]) == list(committee.default_panel(scope["mode"])) else \
+        f" --members {','.join(scope['members'])}"
+    return {**result, "show": f"{database_option} committee-show {scope['cik']} --as-of "
+                              f"{shlex.quote(scope['as_of'])} --mode {scope['mode']}{chosen} --format markdown"}
+
+
 def write_prepared(output, content):
     output.parent.mkdir(parents=True, exist_ok=True)
     temporary = None
@@ -251,6 +292,117 @@ def write_prepared(output, content):
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
+
+
+COMMITTEE_MANIFEST = "committee.json"
+CHAIR_MATERIALS = "chair.json"
+
+
+def members_argument(value):
+    keys = [key.strip() for key in value.split(",") if key.strip()]
+    if not keys:
+        raise argparse.ArgumentTypeError("需要逗号分隔的大师键名，例如 buffett,munger")
+    return keys
+
+
+def committee_scope(args):
+    """The committee scope recorded by committee-prepare in a run directory."""
+    run = args.prepared.expanduser().resolve()
+    manifest = load_json(run / COMMITTEE_MANIFEST) if (run / COMMITTEE_MANIFEST).is_file() else None
+    if not isinstance(manifest, dict) or manifest.get("version") != 1 or not isinstance(manifest.get("research_key"), str):
+        raise ValueError("该目录没有可续接的投资委员会材料，请重新运行 committee-prepare")
+    if manifest.get("database") != str(args.db):
+        raise ValueError("委员会材料属于另一个数据库，请使用准备材料时的 --data-dir 或 --db")
+    members = manifest.get("members")
+    if (not all(isinstance(manifest.get(field), str) for field in ("cik", "as_of", "mode"))
+            or manifest["mode"] not in MODES or not isinstance(members, list)
+            or not all(isinstance(key, str) and key in MASTERS for key in members)
+            or not isinstance(manifest.get("revise"), bool) or not isinstance(manifest.get("accessions"), list)
+            or not all(isinstance(item, str) and ACCESSION.fullmatch(item) for item in manifest["accessions"])
+            or (manifest.get("scenarios") is not None and not isinstance(manifest["scenarios"], str))):
+        raise ValueError("委员会材料的范围字段无效，请重新运行 committee-prepare")
+    spec = load_json(Path(manifest["scenarios"]), decimals=True) if manifest.get("scenarios") else None
+    return run, {"cik": manifest["cik"], "as_of": manifest["as_of"], "mode": manifest["mode"],
+                 "members": tuple(members), "accessions": manifest["accessions"], "revise": manifest["revise"],
+                 "spec": spec, "key": manifest["research_key"]}
+
+
+def committee_drafts(run, names):
+    """Drafts saved under drafts/<name>.json; unreadable files are reported with their member."""
+    drafts = {}
+    for name in names:
+        path = run / "drafts" / f"{name}.json"
+        if not path.is_file():
+            continue
+        try:
+            drafts[name] = read_draft(path)
+        except json.JSONDecodeError as error:
+            drafts[name] = committee.Unreadable(f"底稿 JSON 第 {error.lineno} 行第 {error.colno} 列无效")
+        except (OSError, ValueError) as error:
+            drafts[name] = committee.Unreadable(str(error))
+    return drafts
+
+
+def committee_chair_inputs(run, drafts):
+    """The chair draft and the key of the chair materials it was written from, if both exist."""
+    materials = run / CHAIR_MATERIALS
+    key = load_json(materials).get("research_key") if materials.is_file() else None
+    draft = drafts.get("chair")
+    if isinstance(draft, committee.Unreadable):
+        raise ValueError(f"主席汇总无法读取：{draft.message}")
+    return draft, key
+
+
+def member_brief(name, key, company, as_of, mode, materials, pages, draft, run, db):
+    """Instructions for the agent that writes one member's draft without seeing the other members."""
+    quoted = {label: shlex.quote(str(path)) for label, path in (("materials", materials), ("run", run), ("db", db))}
+    return (f"你是 AI Investment Pantheon 投资委员会的委员，用{name}的方法独立研究 {company}，研究截至 "
+            f"{cutoff_display(as_of)}，"
+            f"范围为{report.MODE_LABELS[mode]}。只读取自己的材料 {materials}，不要打开同一目录下其他委员的材料、"
+            f"底稿或主席材料。用 `pantheon codex-page {quoted['materials']} --page N` 从第 1 页依次读到第 {pages} 页，"
+            f"读完再写。按材料 instructions 的要求把 JSON 底稿写到 {draft}。运行 `pantheon --db {quoted['db']} "
+            f"committee-validate --prepared {quoted['run']} --member {key}`，按返回的 issues 修正，直到 status 为 "
+            "valid。不要保存，也不要修改其他文件。完成后只回报 status、research_status、完成度和 judgment.summary。")
+
+
+def write_committee(args, result, scenarios, sources):
+    """Write the committee manifest and one materials file per member, and summarize the next steps."""
+    cik = cik_number(args.cik)
+    base = (args.output or args.data_dir / "prepared" / f"{cik}-committee-{args.mode}").expanduser().resolve()
+    # Materials for different evidence never share a directory, so drafts written for older evidence stay apart.
+    run = base / f"run-{result['research_key'][:12]}"
+    if any(path.exists() and not path.is_dir() for path in (base, run)):
+        raise ValueError("委员会材料需要独立的输出目录")
+    (run / "drafts").mkdir(parents=True, exist_ok=True)
+    write_prepared(run / COMMITTEE_MANIFEST, {
+        "version": 1, "database": str(args.db), "cik": cik, "as_of": result["as_of"], "mode": args.mode,
+        "members": result["members"], "accessions": args.filing, "revise": args.revise,
+        "scenarios": str(scenarios) if scenarios else None, "research_key": result["research_key"],
+    })
+    first = next(iter(result["materials"].values()))
+    evidence = first["research"]["evidence"]
+    company = evidence["company"]
+    subject = f"{company['name']}（{'/'.join(company['tickers'])}）" if company.get("tickers") else company["name"]
+    members = []
+    for key, material in result["materials"].items():
+        path = run / f"{key}.json"
+        write_prepared(path, material)
+        pages = len(codex.pages(material))
+        draft = run / "drafts" / f"{key}.json"
+        members.append({"master": key, "name": MASTERS[key].name, "skills": material["skills"],
+                        "baseline": material["baseline"], "materials": str(path), "pages": pages, "draft": str(draft),
+                        "brief": member_brief(MASTERS[key].name, key, subject, result["as_of"], args.mode, path, pages,
+                                              draft, run, args.db)})
+    database_option = f"pantheon --db {shlex.quote(str(args.db))}"
+    summary = {
+        **{field: result[field] for field in ("status", "as_of", "mode", "members", "research_key", "baseline")},
+        "prepared": str(run), "draft_version": first["draft_version"],
+        "evidence_counts": {key: len(value) for key, value in evidence.items() if isinstance(value, list)},
+        "independent_drafts": members,
+        "chair": f"{database_option} committee-chair --prepared {shlex.quote(str(run))}",
+        "save": f"{database_option} committee-save --prepared {shlex.quote(str(run))}",
+    }
+    return {**summary, "filing_text": sources} if sources is not None else summary
 
 
 def parser():
@@ -334,6 +486,34 @@ def parser():
     prepare.add_argument("--job", type=int, help="接手一条监测待办，沿用登记的公司、模式、截止时间和申报")
     memo_options(show_memo)
     show_memo.add_argument("--format", choices=("json", "markdown"), default="json")
+    convene = sub.add_parser("committee-prepare", help="为投资委员会准备共用证据和每位委员的独立材料")
+    convene.add_argument("cik")
+    convene.add_argument("--as-of", required=True)
+    convene.add_argument("--mode", choices=MODES, default="full")
+    convene.add_argument("--members", type=members_argument,
+                         help="逗号分隔的委员键名，默认全部支持该模式的大师；可用 masters 查看")
+    convene.add_argument("--scenarios", type=Path, help="人工提供的条件估值情景及证据")
+    convene.add_argument("--filing", action="append", default=[], type=accession_number, metavar="ACCESSION",
+                         help="优先使用指定的可见申报，可重复")
+    convene.add_argument("--revise", action="store_true", help="证据相同时也重开一次委员会")
+    convene.add_argument("--cached-only", action="store_true", help="使用本地申报正文缓存")
+    convene.add_argument("--output", type=Path,
+                         help="委员会材料的上级目录，默认 <数据目录>/prepared/<CIK>-committee-<模式>")
+    member_check = sub.add_parser("committee-validate", help="只读预检一位委员的底稿或主席汇总")
+    member_check.add_argument("--prepared", type=Path, required=True, help="committee-prepare 返回的 prepared 目录")
+    target = member_check.add_mutually_exclusive_group(required=True)
+    target.add_argument("--member", choices=list(MASTERS), help="预检 drafts/<键名>.json")
+    target.add_argument("--chair", action="store_true", help="预检 drafts/chair.json")
+    chair = sub.add_parser("committee-chair", help="核对全部委员底稿并生成主席汇总材料")
+    chair.add_argument("--prepared", type=Path, required=True, help="committee-prepare 返回的 prepared 目录")
+    adopt = sub.add_parser("committee-save", help="复核全部委员底稿和主席汇总后一并保存")
+    adopt.add_argument("--prepared", type=Path, required=True, help="committee-prepare 返回的 prepared 目录")
+    minutes = sub.add_parser("committee-show", help="读取指定截止时点的最近一次投资委员会")
+    minutes.add_argument("cik")
+    minutes.add_argument("--as-of", required=True)
+    minutes.add_argument("--mode", choices=MODES, default="full")
+    minutes.add_argument("--members", type=members_argument, help="只读取由这些委员组成的委员会")
+    minutes.add_argument("--format", choices=("json", "markdown"), default="json")
     template = sub.add_parser("scenario-template", help="按截止时点证据生成估值情景模板和待填报价")
     template.add_argument("cik")
     template.add_argument("--as-of", required=True)
@@ -440,6 +620,8 @@ def execute(args):
         return codex.page(load_json(args.prepared.expanduser()), args.page)
     if args.command in ("codex-validate", "codex-save"):
         return execute_draft(args)
+    if args.command in ("committee-validate", "committee-chair", "committee-save"):
+        return execute_committee(args)
     with database(args.db) as connection:
         if args.command == "sync":
             client = SecFixture(args.fixture) if args.fixture else sec_client(args.data_dir)
@@ -512,6 +694,25 @@ def execute(args):
                         "preflight": f"pantheon --db {shlex.quote(str(args.db))} "
                                      f"codex-validate --prepared {quoted}{draft_option}"}
             return result
+        if args.command == "committee-prepare":
+            members = committee.panel(args.members, args.mode)
+            scenarios = args.scenarios.expanduser().resolve() if args.scenarios else None
+            spec = load_json(scenarios, decimals=True) if scenarios else None
+            sources = fetch_for_research(connection, args, extras=masters.panel_sources(members, args.mode))
+            result = committee.prepare(connection, Skills(args.skills), args.cik, args.as_of, args.mode, members,
+                                       spec=spec, revise=args.revise, accessions=args.filing)
+            if result["status"] == "ready":
+                return write_committee(args, result, scenarios, sources)
+            chosen = "" if list(members) == list(committee.default_panel(args.mode)) else \
+                f" --members {','.join(members)}"
+            result["show"] = (f"pantheon committee-show {cik_number(args.cik)} --as-of {args.as_of} "
+                              f"--mode {args.mode}{chosen} --format markdown")
+            return {**result, "filing_text": sources} if sources is not None else result
+        if args.command == "committee-show":
+            document = committee.show(connection, args.cik, args.as_of, args.mode, members=args.members)
+            if args.format == "markdown":
+                return committee.render(document, committee.member_documents(connection, document["id"]))
+            return document
         if args.command == "show":
             document = show(connection, args.cik, args.as_of, args.mode, backend=args.backend, master=args.master)
             return report.render(document) if args.format == "markdown" else document
@@ -600,6 +801,8 @@ def main(argv=None):
         if result is not None:
             print(result if isinstance(result, str) else json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
         if args.command == "codex-validate" and result["status"] in {"invalid", "stale"}:
+            return 1
+        if args.command in ("committee-validate", "committee-chair") and result["status"] not in {"valid", "ready"}:
             return 1
         return 0
     except KeyboardInterrupt:

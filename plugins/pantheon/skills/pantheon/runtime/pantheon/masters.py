@@ -195,6 +195,12 @@ def get(key):
     return MASTERS[key]
 
 
+def panel_sources(keys, mode):
+    """Extra evidence a group of masters reads together: every source any of them collects in this mode."""
+    wanted = {source for key in keys for source in get(key).sources(mode)}
+    return tuple(source for source in EVIDENCE_SOURCES if source in wanted)
+
+
 def of_document(document):
     """The master of a saved memo. Memos saved before masters were recorded belong to Buffett."""
     return MASTERS.get((document.get("settings") or {}).get("master", DEFAULT_MASTER))

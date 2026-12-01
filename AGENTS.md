@@ -6,6 +6,7 @@
 - 模型推理使用项目用户登录的 Codex 会话和该账户的额度。Python 负责证据准备、数值校验、估值复算和底稿存储。项目不得接入独立模型服务、读取模型密钥或在额度不足时切换后端。
 - SEC EDGAR 是披露数据来源。验收使用冻结样本或缓存，独立于 Codex 推理。需要查阅现有报告时，使用相同的数据目录。
 - Codex 撰稿时用 `codex-prepare --output` 保留材料和研究范围，逐页阅读后保存草稿文件。先用 `codex-validate --prepared ... --draft ...` 预检，修正报出的字段，再用 `codex-save --prepared ... --draft ...` 保存。两条命令沿用准备时的数据库。收到 `stale` 时重新准备证据再续写。
+- 没有点名大师的研究召开投资委员会：`committee-prepare` 为全体委员准备一份共用证据，每位委员只读自己的材料、独立撰写，并用 `committee-validate --member <键名>` 预检；全部通过后用 `committee-chair` 生成主席材料，主席汇总用 `committee-validate --chair` 预检，最后用 `committee-save` 一并保存。主席只比较和汇总，不另给研究状态。
 - 处理监测待办时，用 `monitor-status` 查看待办，再用 `codex-prepare --job <编号>` 获取材料并按同一流程预检和保存。由保存事务登记关联底稿和完成状态。
 - 新增投资大师时按 `docs/development.md` 的「新增投资大师」操作：大师 Skill 放在 `pantheon/skill_resources/masters/<键名>/`，再在 `pantheon/masters.py` 登记。
 - 修改运行代码后运行离线测试，并用 `scripts/build_codex_marketplace.py` 重新生成及检查 `plugins/pantheon`。
