@@ -149,6 +149,7 @@ pondux monitor-status --format text
 - [Codex installation guide](docs/codex-installation.md) covers Marketplace and standalone skill installation, updates, and removal.
 - [Usage guide](docs/usage.md) covers SEC synchronization, Codex research, valuation, and monitoring.
 - [Development guide](docs/development.md) covers tests, clean release builds, and offline installation.
+- [Changelog](CHANGELOG.md) covers version history. See the [security policy](SECURITY.md) for private vulnerability reporting.
 
 ## Contributing
 

@@ -16,15 +16,22 @@ from build_codex_skill import LICENSE_FILES
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC_FILES = (
     ".agents/skills/pondux-local/SKILL.md",
+    ".github/ISSUE_TEMPLATE/bug_report.yml",
+    ".github/ISSUE_TEMPLATE/commercial_licensing.yml",
+    ".github/ISSUE_TEMPLATE/config.yml",
+    ".github/ISSUE_TEMPLATE/feature_request.yml",
+    ".github/ISSUE_TEMPLATE/support.yml",
+    ".github/workflows/cla.yml",
     ".github/workflows/ci.yml",
     ".gitignore",
     "AGENTS.md",
+    "CHANGELOG.md",
     "MANIFEST.in",
     "README.md",
     "README.zh-CN.md",
     "CLA.md",
     "CONTRIBUTING.md",
-    ".github/workflows/cla.yml",
+    "SECURITY.md",
     *LICENSE_FILES,
     "pyproject.toml",
     "acceptance/blind_review.py",
@@ -48,7 +55,6 @@ PUBLIC_FILES = (
     "tests/fixtures/scenarios.json",
     "tests/fixtures/watchlist.csv",
 )
-OPTIONAL_FILES = ("SECURITY.md",)
 PUBLIC_HIDDEN_DIRECTORIES = {".agents", ".github", ".claude-plugin", ".codex-plugin"}
 PRIVATE_NAME = re.compile(
     r"(^|[-_.])(?:credentials?|secrets?|api[-_]?keys?|passwords?)(?=$|[-_.])"
@@ -72,7 +78,6 @@ EXAMPLE_SUFFIXES = (b".example", b".invalid", b".test", b".localhost")
 
 def approved_paths(source):
     paths = {Path(name) for name in PUBLIC_FILES}
-    paths.update(Path(name) for name in OPTIONAL_FILES if (source / name).exists() or (source / name).is_symlink())
     for item in (source / "buffett").rglob("*"):
         relative = item.relative_to(source)
         if item.is_symlink():

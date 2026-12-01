@@ -1,0 +1,20 @@
+name: Usage question
+description: Ask about installation, updates, or using Pondux.
+labels: [question]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English and 简体中文 are welcome. Check the [installation instructions](https://github.com/PeiXF/pondux#installation) and [usage guide](https://github.com/PeiXF/pondux/blob/main/docs/usage.md). This issue is public. Remove tokens, emails, private paths and research data before posting.
+  - type: textarea
+    id: question
+    attributes:
+      label: What are you trying to do?
+      description: Describe your question and what you have already tried.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Pondux version and installation method
+      placeholder: "1.0.3, Codex Marketplace on macOS"
