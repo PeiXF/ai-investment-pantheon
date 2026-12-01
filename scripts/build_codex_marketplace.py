@@ -10,13 +10,20 @@ from build_codex_skill import DISPLAY_NAME, LICENSE_FILES, NAME, ROOT, release_f
 
 DESCRIPTION = "Evidence-based research and valuation for US non-financial companies."
 SHORT_DESCRIPTION = "Evidence-based stock research"
-REPOSITORY = "https://github.com/PeiXF/pondux"
+REPOSITORY = "https://github.com/PeiXF/ai-investment-pantheon"
 CATEGORY = "Finance"
 SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
 MARKETPLACE = Path(".agents/plugins/marketplace.json")
 CLAUDE_MARKETPLACE = Path(".claude-plugin/marketplace.json")
 PLUGIN = Path("plugins") / NAME
-METHODS = ("buffett-investing", "business-moat", "financial-forensics", "intrinsic-valuation")
+# Each method keeps its source directory under pantheon/skill_resources: the master that leads the
+# research first, then the specialists it calls. Plugins install every method as a flat skills/<name>.
+METHODS = {
+    "buffett-investing": "masters/buffett",
+    "business-moat": "specialists/business-moat",
+    "financial-forensics": "specialists/financial-forensics",
+    "intrinsic-valuation": "specialists/intrinsic-valuation",
+}
 RESOURCE_TYPES = {"agents": {".yaml"}, "assets": {".csv", ".md"}, "references": {".md"}, "scripts": {".py"}}
 PRIVATE_PART = re.compile(r"(?:^\.|^__pycache__$|(?:^|[-_])(?:credentials?|secrets?|api[-_]?keys?)(?:$|[-_.]))", re.I)
 PRIVATE_CONTENT = re.compile(
@@ -31,11 +38,11 @@ def json_bytes(data):
 
 
 def plugin_version():
-    source = read_source(ROOT / "buffett/skills.py").decode("utf-8")
+    source = read_source(ROOT / "pantheon/skills.py").decode("utf-8")
     versions = re.findall(r'^PLUGIN_VERSION\s*=\s*"((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))"\s*$',
                           source, re.M)
     if len(versions) != 1:
-        raise ValueError("buffett/skills.py must specify one major.minor.patch PLUGIN_VERSION")
+        raise ValueError("pantheon/skills.py must specify one major.minor.patch PLUGIN_VERSION")
     return versions[0]
 
 
@@ -85,15 +92,15 @@ def release_files_for_marketplace():
         }),
     }
     files.update({PLUGIN / name: read_source(ROOT / name) for name in LICENSE_FILES})
-    for path in (ROOT / "buffett").rglob("*"):
+    for path in (ROOT / "pantheon").rglob("*"):
         if path.is_symlink():
             raise ValueError(f"Symbolic link in runtime source: {path.relative_to(ROOT)}")
 
-    resources = ROOT / "buffett/skill_resources"
+    resources = ROOT / "pantheon/skill_resources"
     skill_root = PLUGIN / "skills"
     core, *specialists = METHODS
     for name in METHODS:
-        source = resources / name
+        source = resources / METHODS[name]
         entry = Path("SKILL.md")
         method_files = {entry: read_source(source / entry)}
         for path in sorted(source.rglob("*")):

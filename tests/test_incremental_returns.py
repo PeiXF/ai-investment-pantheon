@@ -2,9 +2,9 @@ from copy import deepcopy
 
 import pytest
 
-from buffett.storage.db import database
-from buffett.finance.incremental_returns import ACQUISITION_TOTAL_TAGS, SEPARATE_ACQUISITION, calculate
-from buffett.finance.metrics import CASH, PRETAX_INCOME, TOTAL_DEBT, extract_incremental_history, extract_metrics
+from pantheon.storage.db import database
+from pantheon.finance.incremental_returns import ACQUISITION_TOTAL_TAGS, SEPARATE_ACQUISITION, calculate
+from pantheon.finance.metrics import CASH, PRETAX_INCOME, TOTAL_DEBT, extract_incremental_history, extract_metrics
 
 
 ISSUER = "0000000001"

@@ -7,16 +7,16 @@ from pathlib import Path
 
 import pytest
 
-from buffett import cli
+from pantheon import cli
 from run_offline import sample_draft
 
 
 def test_sec_contact_defaults_and_overrides(tmp_path, monkeypatch):
     monkeypatch.delenv("SEC_USER_AGENT", raising=False)
-    monkeypatch.setattr(cli, "DEFAULT_SEC_USER_AGENT", "Pondux default@example.com")
-    config = tmp_path / ".buffett" / "sec-user-agent"
-    assert cli.sec_client(config.parent).user_agent == "Pondux default@example.com"
-    assert cli.sec_client(config.parent, optional=True).user_agent == "Pondux default@example.com"
+    monkeypatch.setattr(cli, "DEFAULT_SEC_USER_AGENT", "AI Investment Pantheon default@example.com")
+    config = tmp_path / ".pantheon" / "sec-user-agent"
+    assert cli.sec_client(config.parent).user_agent == "AI Investment Pantheon default@example.com"
+    assert cli.sec_client(config.parent, optional=True).user_agent == "AI Investment Pantheon default@example.com"
 
     config.parent.mkdir()
     config.write_text("Local Project local@example.com\n", encoding="utf-8")
@@ -39,13 +39,13 @@ def test_first_live_lookup_remembers_contact_choice(tmp_path, monkeypatch, capsy
     for first_lookup in (True, False):
         assert cli.main([*args, "resolve", "NVDA"]) == 0
         output = capsys.readouterr()
-        assert json.loads(output.out)["agent"] == (f"Pondux {reply}" if reply else cli.DEFAULT_SEC_USER_AGENT)
+        assert json.loads(output.out)["agent"] == (f"AI Investment Pantheon {reply}" if reply else cli.DEFAULT_SEC_USER_AGENT)
         assert ("Enter a valid email address" in output.err) == first_lookup
     assert cli.main([*args, "doctor"]) == 0
     status = json.loads(capsys.readouterr().out)["sec_contact"]
     assert status["needs_choice"] is False and status["source"] == source
     assert cli.main([*args, "sec-contact", "later@example.net"]) == 0
-    assert cli.sec_client(tmp_path).user_agent == "Pondux later@example.net"
+    assert cli.sec_client(tmp_path).user_agent == "AI Investment Pantheon later@example.net"
 
 
 def test_chat_contact_choices_and_noninteractive_lookup(tmp_path, monkeypatch, capsys):
@@ -61,38 +61,40 @@ def test_chat_contact_choices_and_noninteractive_lookup(tmp_path, monkeypatch, c
     assert "user@example.net" not in capsys.readouterr().out
     for invalid in ("invalid", "user@example.net\r\nX-Test: value", "user@-host.invalid"):
         assert cli.main([*args, "sec-contact", invalid]) == 1
-        assert cli.sec_client(tmp_path).user_agent == "Pondux user@example.net"
+        assert cli.sec_client(tmp_path).user_agent == "AI Investment Pantheon user@example.net"
     monkeypatch.setenv("SEC_USER_AGENT", "My project https://example.com")
     assert cli.main([*args, "sec-contact", "next@example.com"]) == 0
     assert json.loads(capsys.readouterr().out)["source"] == "environment"
     monkeypatch.delenv("SEC_USER_AGENT")
-    assert cli.sec_client(tmp_path).user_agent == "Pondux next@example.com"
+    assert cli.sec_client(tmp_path).user_agent == "AI Investment Pantheon next@example.com"
 
 
 @pytest.mark.parametrize("installed", (True, False))
 def test_renamed_cli_reuses_the_legacy_database(tmp_path, monkeypatch, capsys, installed):
-    from buffett import cli
+    from pantheon import cli
 
     fixture = Path(__file__).resolve().parent / "fixtures/sec/initial"
     home = tmp_path / "home"
     source = tmp_path / "source"
     source.mkdir()
-    monkeypatch.setattr(cli, "__file__", str(source / "buffett/cli.py"))
+    monkeypatch.setattr(cli, "__file__", str(source / "pantheon/cli.py"))
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
-    monkeypatch.delenv("PONDUX_DATA_DIR", raising=False)
-    monkeypatch.delenv("BUFFETT_DATA_DIR", raising=False)
+    for variable in cli.DATA_DIR_VARIABLES:
+        monkeypatch.delenv(variable, raising=False)
     if installed:
-        current, legacy = home / ".pondux", home / ".ai-buffett"
+        current, legacy, oldest = home / ".pantheon", home / ".pondux", home / ".ai-buffett"
     else:
         (source / "pyproject.toml").touch()
-        current, legacy = source / ".pondux", source / ".buffett"
+        current, legacy, oldest = source / ".pantheon", source / ".pondux", source / ".buffett"
 
     def data_dir(*args):
         assert cli.main([*args, "storage"]) == 0
         return Path(json.loads(capsys.readouterr().out)["data_dir"])
 
     assert data_dir() == current
+    oldest.mkdir(parents=True)
+    assert data_dir() == oldest
     assert cli.main(["--data-dir", str(legacy), "sync", "9999999999", "--fixture", str(fixture)]) == 0
     capsys.readouterr()
     current.mkdir()
@@ -105,11 +107,22 @@ def test_renamed_cli_reuses_the_legacy_database(tmp_path, monkeypatch, capsys, i
     capsys.readouterr()
     assert data_dir() == current
 
-    monkeypatch.setenv("BUFFETT_DATA_DIR", str(legacy))
+    monkeypatch.setenv("BUFFETT_DATA_DIR", str(oldest))
+    assert data_dir() == oldest
+    monkeypatch.setenv("PONDUX_DATA_DIR", str(legacy))
     assert data_dir() == legacy
-    monkeypatch.setenv("PONDUX_DATA_DIR", str(current))
+    monkeypatch.setenv("PANTHEON_DATA_DIR", str(current))
     assert data_dir() == current
     assert data_dir("--data-dir", str(legacy)) == legacy
+
+
+@pytest.mark.parametrize("module", ("pantheon", "pondux", "buffett"))
+def test_current_and_former_module_names_start_the_cli(tmp_path, module):
+    root = Path(__file__).resolve().parents[1]
+    result = subprocess.run([sys.executable, "-S", "-m", module, "--data-dir", str(tmp_path), "storage"],
+                            cwd=root, capture_output=True, encoding="utf-8", timeout=15)
+    assert result.returncode == 0, result.stderr
+    assert Path(json.loads(result.stdout)["data_dir"]) == tmp_path
 
 
 def test_end_to_end_offline_cli():
@@ -136,7 +149,7 @@ def test_codex_entrypoint_without_api_dependencies(tmp_path):
 
     def cli(*args, draft=None, error=None):
         result = subprocess.run(
-            [sys.executable, "-S", "-m", "buffett", "--db", database, *args],
+            [sys.executable, "-S", "-m", "pantheon", "--db", database, *args],
             cwd=root, env=env, capture_output=True, encoding="utf-8", timeout=15,
             input=json.dumps(draft) if draft is not None else None,
         )
@@ -189,7 +202,7 @@ def test_codex_entrypoint_without_api_dependencies(tmp_path):
 
 
 def test_filing_text_refresh_flag_reaches_the_fetcher(tmp_path, monkeypatch):
-    from buffett import cli as entry
+    from pantheon import cli as entry
 
     calls = []
     monkeypatch.setattr(entry, "fetch_filing_text", lambda *args, **options: calls.append(options) or {"sources": []})
@@ -202,8 +215,8 @@ def test_filing_text_refresh_flag_reaches_the_fetcher(tmp_path, monkeypatch):
 
 
 def test_text_formats_read_without_json(tmp_path, capsys):
-    from buffett.cli import main
-    from buffett.monitoring.scheduler import status_text
+    from pantheon.cli import main
+    from pantheon.monitoring.scheduler import status_text
 
     data = ["--data-dir", str(tmp_path)]
     manifest = tmp_path / "universe.csv"
@@ -239,7 +252,7 @@ def test_common_setup_errors_carry_a_fix_command(tmp_path, monkeypatch):
 
 
 def test_retired_research_command_is_unavailable_even_with_a_model_key(monkeypatch, capsys):
-    from buffett.cli import main
+    from pantheon.cli import main
 
     monkeypatch.setenv("OPENAI_API_KEY", "test-credential-never-used")
     with pytest.raises(SystemExit) as error:
@@ -257,7 +270,7 @@ def test_monitor_job_can_resume_and_finish_from_codex_cli(tmp_path):
 
     def cli(*args, code=0, stdin=""):
         result = subprocess.run(
-            [sys.executable, "-S", "-m", "buffett", "--data-dir", str(data), *map(str, args)],
+            [sys.executable, "-S", "-m", "pantheon", "--data-dir", str(data), *map(str, args)],
             cwd=root, input=stdin, capture_output=True, encoding="utf-8", timeout=20,
         )
         assert result.returncode == code, (result.stdout, result.stderr)

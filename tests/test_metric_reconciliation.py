@@ -2,12 +2,12 @@
 
 from datetime import date, timedelta
 
-from buffett.finance import scenario_template
-from buffett.finance.metrics import (
+from pantheon.finance import scenario_template
+from pantheon.finance.metrics import (
     CASH, CASH_WITH_RESTRICTED, CFO, CURRENT_DEBT, DEPRECIATION, EQUITY, LONG_CURRENT, LONG_DEBT, LONG_NONCURRENT,
     OPERATING_INCOME, PRETAX_INCOME, REVENUE, TAX_EXPENSE, TOTAL_DEBT, extract_metrics,
 )
-from buffett.storage.db import database
+from pantheon.storage.db import database
 from test_screen_metrics import CIK, CUT, PERIODS, filing, issuer, observations
 
 

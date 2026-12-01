@@ -1,7 +1,7 @@
 import pytest
 
-from buffett.research.claims import validate_claims
-from buffett.research.report import assess, effective_status, render
+from pantheon.research.claims import validate_claims
+from pantheon.research.report import assess, effective_status, render
 
 
 @pytest.fixture
@@ -126,13 +126,13 @@ def test_report_leads_with_thesis_and_counterevidence_with_clickable_sources(dra
     ("2026-10-15", "2026-10-15（美东时间日终）"),
 ])
 def test_cutoff_is_shown_in_new_york_time(stored, shown):
-    from buffett.edgar.sec import cutoff_display
+    from pantheon.edgar.sec import cutoff_display
 
     assert cutoff_display(stored) == shown
 
 
 def test_memo_cutoff_renders_eastern_date_not_utc_rollover(draft, sources):
-    from buffett.edgar.sec import cutoff_time
+    from pantheon.edgar.sec import cutoff_time
 
     document = {"memo": draft, "evidence": sources, "as_of": cutoff_time("2024-12-31"), "cik": "1",
                 "quality": assess(draft, sources, "screen")}
@@ -142,18 +142,18 @@ def test_memo_cutoff_renders_eastern_date_not_utc_rollover(draft, sources):
 
 
 def test_report_ends_with_commands_that_continue_the_memo(draft, sources):
-    from buffett.edgar.sec import cutoff_time
+    from pantheon.edgar.sec import cutoff_time
 
     base = {"memo": draft, "evidence": sources, "as_of": cutoff_time("2026-10-15"), "cik": "0000000001",
             "quality": assess(draft, sources, "screen")}
     codex = render({**base, "settings": {"mode": "full", "backend": "codex"}})
     commands = codex[codex.index("## 下一步可用命令"):]
-    assert "`pondux codex-prepare 0000000001 --as-of 2026-10-15 --mode full --revise --output prepared/0000000001-full.json`" in commands
-    assert "`pondux show 0000000001 --as-of 2026-10-15 --mode full --codex`" in commands
-    assert "`pondux scenario-template 0000000001 --as-of 2026-10-15 --output scenarios-0000000001.json`" in commands
+    assert "`pantheon codex-prepare 0000000001 --as-of 2026-10-15 --mode full --revise --output prepared/0000000001-full.json`" in commands
+    assert "`pantheon show 0000000001 --as-of 2026-10-15 --mode full --codex`" in commands
+    assert "`pantheon scenario-template 0000000001 --as-of 2026-10-15 --output scenarios-0000000001.json`" in commands
     assert "扩展为完整研究" not in commands
     screen = render({**base, "settings": {"mode": "screen", "backend": "openai"}, "valuation": {"scenarios": []}})
     commands = screen[screen.index("## 下一步可用命令"):]
-    assert '`pondux codex-prepare 0000000001 --as-of "$(date +%F)" --mode full --output prepared/0000000001-full.json`' in commands
-    assert "`pondux show 0000000001 --as-of 2026-10-15 --mode screen --backend openai`" in commands
+    assert '`pantheon codex-prepare 0000000001 --as-of "$(date +%F)" --mode full --output prepared/0000000001-full.json`' in commands
+    assert "`pantheon show 0000000001 --as-of 2026-10-15 --mode screen --backend openai`" in commands
     assert "scenario-template" not in commands and "--codex" not in commands

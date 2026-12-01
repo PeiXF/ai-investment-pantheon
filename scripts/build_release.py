@@ -1,4 +1,4 @@
-"""Assemble and audit a fresh public Pondux source tree."""
+"""Assemble and audit a fresh public AI Investment Pantheon source tree."""
 
 import argparse
 import re
@@ -15,7 +15,7 @@ from build_codex_skill import LICENSE_FILES
 
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC_FILES = (
-    ".agents/skills/pondux-local/SKILL.md",
+    ".agents/skills/pantheon-local/SKILL.md",
     ".github/ISSUE_TEMPLATE/bug_report.yml",
     ".github/ISSUE_TEMPLATE/commercial_licensing.yml",
     ".github/ISSUE_TEMPLATE/config.yml",
@@ -42,6 +42,8 @@ PUBLIC_FILES = (
     "docs/development.md",
     "docs/usage.md",
     "examples/us-large-cap.csv",
+    "buffett/__init__.py",
+    "buffett/__main__.py",
     "pondux/__init__.py",
     "pondux/__main__.py",
     "scripts/build_codex_marketplace.py",
@@ -64,12 +66,12 @@ PRIVATE_NAME = re.compile(
 PRIVATE_PATH = re.compile(rb"\b[A-Z]:[\\/]Users[\\/][^\\/\s]+[\\/]", re.IGNORECASE)
 CONTACT = re.compile(rb"[\w.+%-]+@([a-z0-9-]+(?:\.[a-z0-9-]+)+)", re.IGNORECASE)
 SEC_DEFAULT_PATHS = {
-    Path("buffett/cli.py"),
-    Path("skills/pondux/runtime/buffett/cli.py"),
-    Path("plugins/pondux/skills/pondux/runtime/buffett/cli.py"),
+    Path("pantheon/cli.py"),
+    Path("skills/pantheon/runtime/pantheon/cli.py"),
+    Path("plugins/pantheon/skills/pantheon/runtime/pantheon/cli.py"),
 }
 SEC_DEFAULT_LINE = re.compile(
-    rb'^DEFAULT_SEC_USER_AGENT = "Pondux [\w.+%-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+"$',
+    rb'^DEFAULT_SEC_USER_AGENT = "AI Investment Pantheon [\w.+%-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+"$',
     re.MULTILINE,
 )
 EXAMPLE_DOMAINS = {b"example.com", b"example.net", b"example.org"}
@@ -78,7 +80,7 @@ EXAMPLE_SUFFIXES = (b".example", b".invalid", b".test", b".localhost")
 
 def approved_paths(source):
     paths = {Path(name) for name in PUBLIC_FILES}
-    for item in (source / "buffett").rglob("*"):
+    for item in (source / "pantheon").rglob("*"):
         relative = item.relative_to(source)
         if item.is_symlink():
             raise ValueError(f"Symbolic link in the release: {relative}")
@@ -90,7 +92,7 @@ def approved_paths(source):
         paths.update(root / name for name in ("CIK9999999999.json", "CIK9999999999-submissions-001.json",
                                               "companyfacts/CIK9999999999.json"))
     for method in METHODS:
-        root = Path("buffett/skill_resources") / method
+        root = Path("pantheon/skill_resources") / METHODS[method]
         paths.add(root / "SKILL.md")
         for directory, suffixes in RESOURCE_TYPES.items():
             for suffix in suffixes:
@@ -193,7 +195,7 @@ def build_release(source, output, packages=None):
         raise ValueError("Use separate source and package output directories")
     paths = approved_paths(source)
     output.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(prefix=".pondux-release-", dir=output.parent) as temporary:
+    with TemporaryDirectory(prefix=".pantheon-release-", dir=output.parent) as temporary:
         work = Path(temporary).resolve()
         candidate = work / "source"
         for relative in paths:
@@ -227,9 +229,9 @@ def main():
         build_release(ROOT, output, packages)
     except (OSError, ValueError, subprocess.CalledProcessError, tarfile.TarError) as error:
         parser.error(str(error))
-    print(f"Pondux source release: {output}")
+    print(f"AI Investment Pantheon source release: {output}")
     if packages is not None:
-        print(f"Pondux Python distributions: {packages}")
+        print(f"AI Investment Pantheon Python distributions: {packages}")
 
 
 if __name__ == "__main__":

@@ -1,10 +1,10 @@
-# Pondux 使用手册
+# AI Investment Pantheon 使用手册
 
 ## 持久数据与恢复研究
 
-新安装默认在 `~/.pondux/` 保存数据。在源码目录直接运行时默认使用项目下的 `.pondux/`。默认路径会同时考虑对应的旧版 `~/.ai-buffett/` 或 `.buffett/`，依次优先使用已有研究数据库、SEC 联系文件、观察名单或目录的位置。两处条件相同时优先用 Pondux 路径。用 `pondux storage` 查看实际位置。
+新安装默认在 `~/.pantheon/` 保存数据。在源码目录直接运行时默认使用项目下的 `.pantheon/`。默认路径会同时考虑 Pondux 的 `~/.pondux/` 或 `.pondux/`，以及更早的 AI Buffett 的 `~/.ai-buffett/` 或 `.buffett/`，依次优先使用已有研究数据库、SEC 联系文件、观察名单或目录的位置。几处条件相同时，按 AI Investment Pantheon、Pondux、AI Buffett 的顺序选用。用 `pantheon storage` 查看实际位置。
 
-指定数据目录时，按 `--data-dir`、`PONDUX_DATA_DIR`、`BUFFETT_DATA_DIR` 的顺序选用。`--db` 只覆盖 SQLite 文件路径。旧脚本仍可使用 `buffett` 和 `python -m buffett`。
+指定数据目录时，按 `--data-dir`、`PANTHEON_DATA_DIR`、`PONDUX_DATA_DIR`、`BUFFETT_DATA_DIR` 的顺序选用。`--db` 只覆盖 SQLite 文件路径。旧脚本仍可使用 `pondux`、`buffett`、`python -m pondux` 和 `python -m buffett`。
 
 | 文件 | 内容 |
 | --- | --- |
@@ -14,19 +14,19 @@
 
 重开 Codex 后，可以直接说「更新上次的英伟达研究」。本地 `memos --codex` 能找回公司和原研究模式，`sync` 同步该公司的新增申报，`codex-prepare` 比较旧底稿和新证据。同一证据与研究设置会复用原有底稿，证据有变化时保存关联旧版的新底稿。用户未使用应用期间的最新申报可以在下一次同步时补齐；更长的历史区间可用 `sync --archive-since` 检查。
 
-已有底稿继续从原研究库读取，升级过程沿用原文件。若需要固定旧数据位置，用 `PONDUX_DATA_DIR` 或 `--data-dir` 指向原来保存 `research.sqlite3` 的目录。更名后，旧版准备材料的研究指令可能与当前版本不同。若预检返回 `stale`，沿用同一数据库和研究范围重新准备。保持数据目录与 Skill 安装位置独立。备份前先退出监测及正在写入的研究进程，再备份整个数据目录。
+已有底稿继续从原研究库读取，升级过程沿用原文件。若需要固定旧数据位置，用 `PANTHEON_DATA_DIR` 或 `--data-dir` 指向原来保存 `research.sqlite3` 的目录。更名后，旧版准备材料的研究指令可能与当前版本不同。若预检返回 `stale`，沿用同一数据库和研究范围重新准备。保持数据目录与 Skill 安装位置独立。备份前先退出监测及正在写入的研究进程，再备份整个数据目录。
 
 ## 同步正式 SEC 数据
 
-SEC 联系方式依次读取 `SEC_USER_AGENT`、`pondux storage` 所示的 `sec_contact_file` 和 Pondux 的内置值。`.pondux/` 和 `.buffett/` 已加入 Git 忽略规则。示例使用 Apple 的 CIK。其他公司可先用 `pondux resolve` 查询代码。观察名单支持含 `ticker,cik` 表头的 UTF-8 CSV。
+SEC 联系方式依次读取 `SEC_USER_AGENT`、`pantheon storage` 所示的 `sec_contact_file` 和 AI Investment Pantheon 的内置值。`.pantheon/`、`.pondux/` 和 `.buffett/` 已加入 Git 忽略规则。示例使用 Apple 的 CIK。其他公司可先用 `pantheon resolve` 查询代码。观察名单支持含 `ticker,cik` 表头的 UTF-8 CSV。
 
 ```sh
-pondux sync 320193
-pondux sync 320193 --archive-since 2018-01-01
-pondux filings 320193 --as-of 2025-01-31
-pondux facts 320193 --as-of 2025-01-31 --tag NetIncomeLoss --unit USD --all-versions
-pondux watch /path/to/watchlist.csv --as-of 2025-01-31
-pondux watch /path/to/watchlist.csv --as-of 2025-01-31 --sync-sec
+pantheon sync 320193
+pantheon sync 320193 --archive-since 2018-01-01
+pantheon filings 320193 --as-of 2025-01-31
+pantheon facts 320193 --as-of 2025-01-31 --tag NetIncomeLoss --unit USD --all-versions
+pantheon watch /path/to/watchlist.csv --as-of 2025-01-31
+pantheon watch /path/to/watchlist.csv --as-of 2025-01-31 --sync-sec
 ```
 
 - 默认同步 Submissions 的最近申报。加 `--archive-since` 扫描与日期范围相交的历史分页，导入其中达到起始申报日期的申报。Company Facts 每次抓取都会与已存申报号匹配，便于下次补齐延迟出现的财务事实。未索引观察计数出现在同步结果中。
@@ -34,17 +34,17 @@ pondux watch /path/to/watchlist.csv --as-of 2025-01-31 --sync-sec
 - 日期截止采用美东当日结束。输入带时区的 ISO 8601 时间可精确到盘中。按 SEC 接收时间判断可见性，缺时间时延迟到披露日结束。历史展示依据已入库申报的披露时间。SEC 对同一 accession 的事后数据处理仍可能产生多个值，Company Facts 本身无法恢复这些处理发生的确切历史时刻。
 - 时间区间按精确起止日匹配，分别标明时点、单季长度、半年、九个月、年度及其他区间。区间类型由天数范围判定，财政季度标签以公司披露为准。应用保留实际单位，避免自动换汇或把累计值与单季值相加。底稿以同申报、同币种、同期间的经营现金流减披露的购置支出，保留两项观察的出处。同一申报同时提供生产性资产购置和固定资产购置时，使用前者计算，避免重复扣除重叠支出。
 - 同步按单进程约每秒 4.8 次请求节流，对暂时错误有限次退避并按需处理 `Retry-After`。多进程并用时，使用方需遵守 SEC 的合计访问频率。SEC 写入采用单次事务。失败排查后重跑原命令即可。
-- `watch` 检查当前快照与同模式底稿快照的差异。`latest_periodic_filing` 显示最近一份正式财报申报，`new_earnings_announcements` 从最近三份业绩公告中列出还未纳入底稿的公告。没有底稿时显示最近可见公告。更早的入库公告可用 `filings` 查询。仅显式指定 `--sync-sec` 时才访问 SEC。观察名单始终零模型调用。加 `--format text` 每家公司输出一行摘要，例如「证据有变化，建议更新底稿 · 底稿 #3 · 新申报 2 份」，尚未导入的公司附上 `pondux sync <CIK>`。
-- 首次交互式联网时，输入邮箱保存，或按回车使用维护者的默认邮箱。以后可用 `pondux sec-contact` 更改，`pondux sec-contact --status` 显示配置来源。自动化脚本无需应答。公司尚未同步时提示 `pondux sync <CIK>`。
+- `watch` 检查当前快照与同模式底稿快照的差异。`latest_periodic_filing` 显示最近一份正式财报申报，`new_earnings_announcements` 从最近三份业绩公告中列出还未纳入底稿的公告。没有底稿时显示最近可见公告。更早的入库公告可用 `filings` 查询。仅显式指定 `--sync-sec` 时才访问 SEC。观察名单始终零模型调用。加 `--format text` 每家公司输出一行摘要，例如「证据有变化，建议更新底稿 · 底稿 #3 · 新申报 2 份」，尚未导入的公司附上 `pantheon sync <CIK>`。
+- 首次交互式联网时，输入邮箱保存，或按回车使用维护者的默认邮箱。以后可用 `pantheon sec-contact` 更改，`pantheon sec-contact --status` 显示配置来源。自动化脚本无需应答。公司尚未同步时提示 `pantheon sync <CIK>`。
 
 ## 批量筛查
 
 将候选名单存成 UTF-8 CSV，至少两列 `ticker,cik`。名单顺序决定同发行人多类别证券的代表，证券代码冲突、重复项与逐行原因写入报告。可添加 `industry` 作审阅背景，添加 `predecessor_cik,predecessor_through,predecessor_source` 时，先从申报正文确认发行人承继及前身最后可用财年末。应用核对来源是否是关联发行人在截止前已入库的 SEC 申报，并在每个财年保留实际 CIK。前身数据不会代替继承人缺失的当前财务比率。
 
 ```sh
-pondux screen examples/us-large-cap.csv --as-of 2026-11-23 --sync-sec \
+pantheon screen examples/us-large-cap.csv --as-of 2026-11-23 --sync-sec \
   --universe-source '已保存的名单快照' --output screening.json
-pondux screen-review screening.json
+pantheon screen-review screening.json
 ```
 
 - `screen` 默认读本地数据库，`--sync-sec` 才同步财报。报告保存名单及证据哈希、截止时点、每行筛选原因、全年口径和原始观察。缺数据、口径不适用、超出范围以及未过门槛各有状态。跨年资本开支或权益定义不一致时需要补证。报告使用 SEC 当前发行人元数据核对代码，历史证券身份依赖操作者提供的名单与承继证据。承继证据使用已入库的 SEC 申报正文链接或已缓存的申报附件链接。
@@ -63,8 +63,8 @@ pondux screen-review screening.json
 用观察名单启动监测。可选的 `status` 列接受 `active` 和 `paused`。采集按发行人 CIK 去重，暂停、冲突和无效行在运行输出中可见。
 
 ```sh
-pondux monitor examples/us-large-cap.csv --once
-pondux monitor-status --format text
+pantheon monitor examples/us-large-cap.csv --once
+pantheon monitor-status --format text
 ```
 
 省略 `--once` 可持续检查，用 `--interval-seconds` 调整间隔。也可由 macOS LaunchAgent 定期调用 `--once`。监测同步 SEC、对照最近的完整 Codex 底稿筛选事件，并按证据去重登记待研究任务。年报和修订进入筛选，新季报按可比指标变化或证据缺口判断。出现 8-K 业绩公告时根据可用附件选择研究方向，也识别配置的重大合同、收购、融资、会计口径及管理层变化。
@@ -72,22 +72,22 @@ pondux monitor-status --format text
 `monitor-status` 显示检查记录、候选事件和待研究任务。在已登录的 Codex 会话中用 `codex-prepare --job <编号>` 接手。程序从队列恢复公司、截止时点、模式和事件申报，默认把材料写入数据目录的 `prepared/job-<编号>.json`。材料的研究内容会说明触发事件。
 
 ```sh
-pondux codex-prepare --job 1 --output prepared/job-1.json
-pondux codex-validate --prepared prepared/job-1.json --draft draft.json
-pondux codex-save --prepared prepared/job-1.json --draft draft.json
-pondux monitor-status --format text
+pantheon codex-prepare --job 1 --output prepared/job-1.json
+pantheon codex-validate --prepared prepared/job-1.json --draft draft.json
+pantheon codex-save --prepared prepared/job-1.json --draft draft.json
+pantheon monitor-status --format text
 ```
 
 示例将材料写到指定文件。使用自定义数据目录时，各命令沿用同一路径。队列按申报事件或新增财务证据去重。预检及检查失败的草稿保留待办。成功保存时，底稿和完成状态在同一事务写入。重复提交已完成的任务会返回原底稿编号。准备结果若含 `reusable_memo_id`，可从原底稿复用，通过 `codex-save --prepared` 关联待办，无需重写草稿。
 
 ## 更新研究底稿
 
-在 Codex 会话中选择 `pondux` 更新已有公司。本地项目可使用 `$pondux-local`。程序负责准备证据和校验保存，模型推理使用当前登录账户的 Codex 额度。
+在 Codex 会话中选择 `pantheon` 更新已有公司。本地项目可使用 `$pantheon-local`。程序负责准备证据和校验保存，模型推理使用当前登录账户的 Codex 额度。
 
 ```sh
-pondux codex-prepare 320193 --as-of 2025-01-31 --mode financial --output prepared/320193-financial.json
-pondux codex-page prepared/320193-financial.json --page 1
-pondux show 320193 --as-of 2025-01-31 --mode financial --format markdown
+pantheon codex-prepare 320193 --as-of 2025-01-31 --mode financial --output prepared/320193-financial.json
+pantheon codex-page prepared/320193-financial.json --page 1
+pantheon show 320193 --as-of 2025-01-31 --mode financial --format markdown
 ```
 
 - `screen` 侧重业务和近期结果，`moat` 侧重竞争与客户，`financial` 侧重现金流、义务和资本配置，`full` 综合覆盖。各模式按优先级最多装入 16、24、24、36 段，材料上限为 300 kB。配置 SEC 联系信息后，准备时可补取已入库申报正文。用 `--cached-only` 仅用已有缓存，用 `--filing <申报号>` 优先读取指定的已入库申报，用 `filing-text --refresh` 更新正文缓存。
@@ -105,8 +105,8 @@ pondux show 320193 --as-of 2025-01-31 --mode financial --format markdown
 `codex-prepare --output` 生成的材料文件包含数据库路径、公司、截止时间、模式、申报范围和 `research_key`。退出后可从这个文件继续分页读取，并把 Codex 撰写的草稿单独保存为 JSON。准备、续接、回读时沿用数据目录和原估值情景文件。如用自定义研究方法，也沿用准备时的 `--skills`。
 
 ```sh
-pondux codex-validate --prepared prepared/320193-financial.json --draft draft.json
-pondux codex-save --prepared prepared/320193-financial.json --draft draft.json
+pantheon codex-validate --prepared prepared/320193-financial.json --draft draft.json
+pantheon codex-save --prepared prepared/320193-financial.json --draft draft.json
 ```
 
 - `valid` 表示草稿通过预检，`unchanged` 表示可以回读已保存的同一证据底稿。
@@ -129,11 +129,11 @@ pondux codex-save --prepared prepared/320193-financial.json --draft draft.json
 
 ### 估值
 
-`pondux value` 用原版脚本复算单个 JSON 情景。它支持 FCFF、FCFE、年末折现、永续或有限终值、股数和适用的比较价格与敏感性。输入小数按原精度送入脚本，输出沿用脚本的六位小数文本。底稿里的 `numeric_input_json` 可直接保存为文件再传给 `pondux value`。
+`pantheon value` 用原版脚本复算单个 JSON 情景。它支持 FCFF、FCFE、年末折现、永续或有限终值、股数和适用的比较价格与敏感性。输入小数按原精度送入脚本，输出沿用脚本的六位小数文本。底稿里的 `numeric_input_json` 可直接保存为文件再传给 `pantheon value`。
 
-`pondux codex-prepare --scenarios <输入文件>` 接收操作方为实际发行人提供的情景。文件需要 `currency`、`basis` 和 `scenarios`。每个情景标为「仅限指定情景」，并注明情景假设及财务观察键。引用的观察须在研究时点已经披露且可唯一核对。比较价为用户输入，需注明来源和时点。现金流、股数、净义务、折现率和终值假设由操作方审核。完整底稿同时保留原插件脚本的 SHA-256。
+`pantheon codex-prepare --scenarios <输入文件>` 接收操作方为实际发行人提供的情景。文件需要 `currency`、`basis` 和 `scenarios`。每个情景标为「仅限指定情景」，并注明情景假设及财务观察键。引用的观察须在研究时点已经披露且可唯一核对。比较价为用户输入，需注明来源和时点。现金流、股数、净义务、折现率和终值假设由操作方审核。完整底稿同时保留原插件脚本的 SHA-256。
 
-`pondux scenario-template <CIK> --as-of <日期> --output <新文件>` 只读本地数据库，按截止时点证据生成情景文件骨架。`basis` 预填最近财年的经营现金流、资本开支、最近可见的流通股数，以及保守口径净债务的债务和现金组成；每行取研究时会解析到的那个版本，带 `role` 和 `evidence_id`，遇到更新或冲突的版本就不预填并写进 `template.gaps`。估值依据可以引用任何已披露的 USD、股数或每股观察，不限于研究证据里的标签。生成审慎、基准两个情景，`share_count` 已填，`assumptions`、`annual_cash_flows`（长度即预测年数）、`discount_rate` 和终值假设留空。已有核对完整的股东盈余底稿时，基准情景的 `cash_flow_candidates` 列出正常情形金额、底稿编号和证据编号，只作参考。`quote_template` 按报价字段留空，`quote_rules` 写明最长有效 7 个日历日等规则；需要价格排序时另补下行情景并填写 `priority`。输出文件已存在时不会覆盖。留空的字段在 `codex-prepare` 时逐项报出，程序不代填假设。
+`pantheon scenario-template <CIK> --as-of <日期> --output <新文件>` 只读本地数据库，按截止时点证据生成情景文件骨架。`basis` 预填最近财年的经营现金流、资本开支、最近可见的流通股数，以及保守口径净债务的债务和现金组成；每行取研究时会解析到的那个版本，带 `role` 和 `evidence_id`，遇到更新或冲突的版本就不预填并写进 `template.gaps`。估值依据可以引用任何已披露的 USD、股数或每股观察，不限于研究证据里的标签。生成审慎、基准两个情景，`share_count` 已填，`assumptions`、`annual_cash_flows`（长度即预测年数）、`discount_rate` 和终值假设留空。已有核对完整的股东盈余底稿时，基准情景的 `cash_flow_candidates` 列出正常情形金额、底稿编号和证据编号，只作参考。`quote_template` 按报价字段留空，`quote_rules` 写明最长有效 7 个日历日等规则；需要价格排序时另补下行情景并填写 `priority`。输出文件已存在时不会覆盖。留空的字段在 `codex-prepare` 时逐项报出，程序不代填假设。
 
 存在指定比较价时，报告还显示终值占比，以及折现率上调 0.5 个百分点、永续增长率下调 0.5 个百分点的逐项复算。若价值落到比较价或以下，报告会指出该情景的价格优势消失。
 

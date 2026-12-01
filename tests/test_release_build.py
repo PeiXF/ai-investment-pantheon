@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from buffett.cli import DEFAULT_SEC_USER_AGENT
+from pantheon.cli import DEFAULT_SEC_USER_AGENT
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,9 +27,10 @@ def release_source(tmp_path, monkeypatch):
 def test_clean_release_is_reproducible(release_source, tmp_path):
     source, build_release = release_source
     private = (
-        ".git/config", ".env", ".pondux/research.sqlite3", "docs/internal-review.md",
-        "Pondux-release-readiness.md", "acceptance/evidence/real-fixtures/private.json",
+        ".git/config", ".env", ".pantheon/research.sqlite3", ".pondux/research.sqlite3", "docs/internal-review.md",
+        "Pantheon-release-readiness.md", "acceptance/evidence/real-fixtures/private.json",
         "tests/fixtures/research.sqlite3", "skills/ai-buffett/SKILL.md", "plugins/ai-buffett/plugin.json",
+        "skills/pondux/SKILL.md", "plugins/pondux/plugin.json",
     )
     for name in private:
         path = source / name
@@ -46,17 +47,19 @@ def test_clean_release_is_reproducible(release_source, tmp_path):
     assert all(not (first / name).exists() for name in private)
     assert (first / ".agents/plugins/marketplace.json").is_file()
     assert (first / ".claude-plugin/marketplace.json").is_file()
-    assert (first / "plugins/pondux/skills/pondux/SKILL.md").is_file()
-    assert (first / "skills/pondux/SKILL.md").is_file()
-    assert (first / "pondux/__main__.py").is_file()
+    assert (first / "plugins/pantheon/skills/pantheon/SKILL.md").is_file()
+    assert (first / "skills/pantheon/SKILL.md").is_file()
+    for package in ("pantheon", "pondux", "buffett"):
+        assert (first / package / "__main__.py").is_file()
+    assert (first / "pantheon/skill_resources/masters/buffett/SKILL.md").is_file()
     assert (first / "tests/fixtures/dcf-single.json").is_file()
     for name in ("LICENSE", "COMMERCIAL-LICENSING.md", "THIRD_PARTY_NOTICES.md"):
         source = (ROOT / name).read_bytes()
         assert (first / name).read_bytes() == source
-        for bundle in ("plugins/pondux", "skills/pondux", "plugins/pondux/skills/pondux"):
+        for bundle in ("plugins/pantheon", "skills/pantheon", "plugins/pantheon/skills/pantheon"):
             assert (first / bundle / name).read_bytes() == source
-    for relative in ("buffett/cli.py", "skills/pondux/runtime/buffett/cli.py",
-                     "plugins/pondux/skills/pondux/runtime/buffett/cli.py"):
+    for relative in ("pantheon/cli.py", "skills/pantheon/runtime/pantheon/cli.py",
+                     "plugins/pantheon/skills/pantheon/runtime/pantheon/cli.py"):
         source = (first / relative).read_text(encoding="utf-8")
         assert f'DEFAULT_SEC_USER_AGENT = "{DEFAULT_SEC_USER_AGENT}"' in source
     with pytest.raises(FileExistsError):
@@ -75,10 +78,10 @@ def test_clean_release_rejects_sensitive_content_and_symlinks(release_source, tm
         assert not output.exists()
     readme.write_bytes(original)
 
-    cli_source = source / "buffett/cli.py"
+    cli_source = source / "pantheon/cli.py"
     original_cli = cli_source.read_bytes()
     cli_source.write_bytes(original_cli + b"\n# secondary@" + b"private-company.local\n")
-    with pytest.raises(ValueError, match=r"Potential private contact.*: buffett/cli\.py"):
+    with pytest.raises(ValueError, match=r"Potential private contact.*: pantheon/cli\.py"):
         build_release(source, output)
     cli_source.write_bytes(original_cli)
 
@@ -97,8 +100,8 @@ def test_source_distribution_drops_local_ownership(tmp_path, monkeypatch):
 
     unknown_owner = tmp_path / "original.tar.gz"
     normalized = tmp_path / "clean.tar.gz"
-    data = b"Pondux\n"
-    member = tarfile.TarInfo("pondux-1.0.0/README.md")
+    data = b"AI Investment Pantheon\n"
+    member = tarfile.TarInfo("ai_investment_pantheon-1.0.0/README.md")
     member.uid, member.gid = 501, 20
     member.uname, member.gname = "local-user", "local-group"
     member.pax_headers = {"uid": "501", "uname": "local-user", "SCHILY.gname": "local-group"}

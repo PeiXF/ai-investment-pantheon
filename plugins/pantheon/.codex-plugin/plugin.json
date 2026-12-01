@@ -1,0 +1,11 @@
+{
+  "name": "pantheon",
+  "version": "1.0.3",
+  "description": "Evidence-based research and valuation for US non-financial companies.",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "AI Investment Pantheon",
+    "shortDescription": "Evidence-based stock research",
+    "category": "Finance"
+  }
+}

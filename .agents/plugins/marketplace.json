@@ -1,14 +1,14 @@
 {
-  "name": "pondux",
+  "name": "pantheon",
   "interface": {
-    "displayName": "Pondux"
+    "displayName": "AI Investment Pantheon"
   },
   "plugins": [
     {
-      "name": "pondux",
+      "name": "pantheon",
       "source": {
         "source": "local",
-        "path": "./plugins/pondux"
+        "path": "./plugins/pantheon"
       },
       "policy": {
         "installation": "AVAILABLE",

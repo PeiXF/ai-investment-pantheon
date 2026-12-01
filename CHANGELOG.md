@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Rename the project from Pondux to AI Investment Pantheon. The Python package is now `ai-investment-pantheon`, the CLI and Python module are `pantheon`, the plugin is `pantheon@pantheon`, and the repository is `PeiXF/ai-investment-pantheon`. The `pondux` and `buffett` commands, `python -m pondux`, `python -m buffett`, the `PONDUX_*` and `BUFFETT_*` variables, and data in `~/.pondux/` keep working. New installations store data in `~/.pantheon/`.
+- Organize research methods for multiple investment masters. Master skills live under `pantheon/skill_resources/masters/<master>/`, starting with `buffett/`, and the shared specialist skills live under `specialists/`. Reserve directories for Charlie Munger, Philip Fisher, Benjamin Graham, Peter Lynch, and Howard Marks. Plugin and standalone skill layouts are unchanged apart from the new name.
 - Add GitHub issue forms and a private vulnerability reporting policy.
 
 ## 1.0.3 · 2026-11-30

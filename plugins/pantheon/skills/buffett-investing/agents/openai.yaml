@@ -1,0 +1,4 @@
+interface:
+  display_name: "AI Investment Pantheon · 巴菲特价值投资研究"
+  short_description: "一站式上市公司投资研究"
+  default_prompt: "用巴菲特的方法研究我指定的公司。"

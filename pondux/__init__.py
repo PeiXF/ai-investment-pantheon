@@ -1,1 +1,1 @@
-"""Pondux investment research tools."""
+"""Compatibility alias for the former Pondux name. Use pantheon instead."""

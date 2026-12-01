@@ -137,24 +137,24 @@ def smoke(codex, base):
         shutil.copy2(ROOT / "tests/fixtures/dcf-single.json", fixture)
         python = (sys.executable, "-I", "-B")
         agent = installed / "skills" / NAME
-        launcher = (*python, str(agent / "scripts/buffett_cli.py"))
+        launcher = (*python, str(agent / "scripts/pantheon_cli.py"))
         methods = json.loads(run(*launcher, "doctor"))["skills"]
-        runtime = agent / "runtime/buffett/skill_resources"
+        runtime = agent / "runtime/pantheon/skill_resources"
         paths = {name: Path(method["path"]) for name, method in methods.items()}
-        require(paths == {name: runtime / name for name in METHODS},
+        require(paths == {name: runtime / source for name, source in METHODS.items()},
                 f"Unexpected installed Agent methods: {paths}")
         storage = json.loads(run(*launcher, "storage"))
-        require(Path(storage["data_dir"]) == home / ".pondux", "Agent storage was not isolated.")
+        require(Path(storage["data_dir"]) == home / ".pantheon", "Agent storage was not isolated.")
 
-        script = Path("intrinsic-valuation/scripts/calculate_dcf.py")
-        calculator = installed / "skills" / script
+        script = Path("scripts/calculate_dcf.py")
+        calculator = installed / "skills/intrinsic-valuation" / script
         agent_value = json.loads(run(*launcher, "value", str(fixture)))
         skill_value = json.loads(run(*python, str(calculator), input_text=fixture.read_text(encoding="utf-8")))
         require(agent_value["result"] == skill_value and skill_value["value_per_share"] == "30.000000"
                 and skill_value["discount_to_scenario_value"] == "0.333333",
                 f"Unexpected installed DCF values: Agent={agent_value['result']}, skill={skill_value}")
         require(agent_value["calculator_sha256"] == methods["intrinsic-valuation"]["dcf_sha256"]
-                == hashlib.sha256((runtime / script).read_bytes()).hexdigest()
+                == hashlib.sha256((runtime / METHODS["intrinsic-valuation"] / script).read_bytes()).hexdigest()
                 == hashlib.sha256(calculator.read_bytes()).hexdigest(), "The installed DCF calculators differ.")
 
     print(run(codex, "--version").strip())
@@ -197,7 +197,7 @@ def smoke(codex, base):
 
     run(*git, "init", "-b", "main")
     commit("Initial marketplace fixture")
-    url = "https://pondux-marketplace.invalid/fixture.git"
+    url = "https://pantheon-marketplace.invalid/fixture.git"
     # Exercise Codex's Git transport while allowing Git to access only the temporary local repository.
     env.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0=f"url.file://{source}.insteadOf", GIT_CONFIG_VALUE_0=url)
     require(plugin("marketplace", "add", url, "--ref", "main")["marketplaceName"] == NAME,
@@ -221,7 +221,7 @@ def main():
     args = parser.parse_args()
     codex = shutil.which(args.codex)
     require(codex is not None, f"Codex CLI executable not found: {args.codex}")
-    with tempfile.TemporaryDirectory(prefix="pondux-marketplace-") as directory:
+    with tempfile.TemporaryDirectory(prefix="pantheon-marketplace-") as directory:
         smoke(str(Path(codex).resolve()), Path(directory).resolve())
 
 

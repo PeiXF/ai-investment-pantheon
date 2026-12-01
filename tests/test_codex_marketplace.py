@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from buffett.skills import CORE, DCF_SCRIPT, LINK, MODES, PLUGIN_VERSION, VERSIONS, Skills
+from pantheon.skills import CORE, DCF_SCRIPT, LINK, MODES, PLUGIN_VERSION, SOURCES, VERSIONS, Skills
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -14,8 +14,8 @@ BUILDER = ROOT / "scripts/build_codex_marketplace.py"
 INDEX = Path(".agents/plugins/marketplace.json")
 CLAUDE_INDEX = Path(".claude-plugin/marketplace.json")
 CLAUDE_MANIFEST = Path(".claude-plugin/plugin.json")
-PLUGIN = Path("plugins/pondux")
-SOURCE = ROOT / "buffett/skill_resources"
+PLUGIN = Path("plugins/pantheon")
+SOURCE = ROOT / "pantheon/skill_resources"
 
 
 def build(*args, check=True):
@@ -34,9 +34,9 @@ def read_manifest(path):
 def test_marketplace_manifests():
     index = read_manifest(ROOT / INDEX)
     assert index == {
-        "name": "pondux", "interface": {"displayName": "Pondux"},
+        "name": "pantheon", "interface": {"displayName": "AI Investment Pantheon"},
         "plugins": [{
-            "name": "pondux", "source": {"source": "local", "path": "./plugins/pondux"},
+            "name": "pantheon", "source": {"source": "local", "path": "./plugins/pantheon"},
             "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"},
             "category": "Finance",
         }],
@@ -49,7 +49,7 @@ def test_marketplace_manifests():
     assert set(portable) == {"$schema", "name", "version", "description", "repository", "extensions"}
     assert set(codex) == {"name", "version", "description", "skills", "interface"}
     assert portable["$schema"] == "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
-    assert portable["repository"] == "https://github.com/PeiXF/pondux"
+    assert portable["repository"] == "https://github.com/PeiXF/ai-investment-pantheon"
     assert portable["name"] == codex["name"] == entry["name"]
     assert codex["version"] == portable["version"] == PLUGIN_VERSION
     project = (ROOT / "pyproject.toml").read_text(encoding="utf-8").split("[project]", 1)[1]
@@ -68,14 +68,14 @@ def test_claude_marketplace_manifests_and_default_skill_layout():
     codex_index = read_manifest(ROOT / INDEX)
     [entry] = index["plugins"]
     [codex_entry] = codex_index["plugins"]
-    assert entry == {"name": "pondux", "source": "./plugins/pondux"}
+    assert entry == {"name": "pantheon", "source": "./plugins/pantheon"}
     assert entry["source"] == codex_entry["source"]["path"]
     directory = (ROOT / entry["source"]).resolve(strict=True)
     assert directory == ROOT / PLUGIN
 
     portable = read_manifest(directory / "plugin.json")
     claude = read_manifest(directory / CLAUDE_MANIFEST)
-    publisher = {"name": "Pondux"}
+    publisher = {"name": "AI Investment Pantheon"}
     assert index == {
         "name": codex_index["name"], "owner": publisher,
         "description": portable["description"], "plugins": [entry],
@@ -95,8 +95,8 @@ def test_claude_marketplace_manifests_and_default_skill_layout():
         assert f"name: {name}" in header
         commands.add(f"/{claude['name']}:{name}")
     assert commands == {
-        "/pondux:pondux", "/pondux:buffett-investing", "/pondux:business-moat",
-        "/pondux:financial-forensics", "/pondux:intrinsic-valuation",
+        "/pantheon:pantheon", "/pantheon:buffett-investing", "/pantheon:business-moat",
+        "/pantheon:financial-forensics", "/pantheon:intrinsic-valuation",
     }
 
 
@@ -104,21 +104,21 @@ def test_marketplace_skills_and_routing_contract(tmp_path):
     skills = ROOT / PLUGIN / "skills"
     methods = Skills(SOURCE)
     assert {path.relative_to(skills).as_posix() for path in skills.glob("*/SKILL.md")} == {
-        f"{name}/SKILL.md" for name in (*VERSIONS, "pondux")
+        f"{name}/SKILL.md" for name in (*VERSIONS, "pantheon")
     }
     fallback = Path("references/specialists")
     specialists = set(VERSIONS) - {CORE}
     for name in methods.check():
-        expected = file_contents(SOURCE / name)
+        expected = file_contents(SOURCE / SOURCES[name])
         if name == CORE:
             for specialist in specialists:
                 expected.update({fallback / specialist / path: data
-                                 for path, data in file_contents(SOURCE / specialist).items()})
+                                 for path, data in file_contents(SOURCE / SOURCES[specialist]).items()})
         assert file_contents(skills / name) == expected
-    standalone = ROOT / "skills/pondux"
-    agent = skills / "pondux"
+    standalone = ROOT / "skills/pantheon"
+    agent = skills / "pantheon"
     assert file_contents(agent) == file_contents(standalone)
-    runtime = Skills(agent / "runtime/buffett/skill_resources")
+    runtime = Skills(agent / "runtime/pantheon/skill_resources")
     installed = Skills(skills)
     assert installed.check().keys() == methods.check().keys()
     shutil.copytree(skills / CORE, tmp_path / CORE)
@@ -144,6 +144,15 @@ def test_marketplace_skills_and_routing_contract(tmp_path):
                 assert target.is_file() and target.is_relative_to(skills)
 
 
+def test_builder_uses_the_runtime_skill_layout(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
+    from build_codex_marketplace import METHODS
+
+    assert METHODS == SOURCES
+    assert list(METHODS) == list(VERSIONS)
+    assert next(iter(METHODS)) == CORE
+
+
 def test_marketplace_rebuild_matches_checkout(tmp_path):
     build("--check")
     roots = [tmp_path / "first marketplace", tmp_path / "second marketplace"]
@@ -166,8 +175,8 @@ def test_relocated_claude_marketplace_runtime(tmp_path):
     fixture = work / "valuation.json"
     shutil.copyfile(ROOT / "tests/fixtures/dcf-single.json", fixture)
 
-    agent = install / "skills/pondux"
-    command = [sys.executable, "-I", "-B", str(agent / "scripts/buffett_cli.py")]
+    agent = install / "skills/pantheon"
+    command = [sys.executable, "-I", "-B", str(agent / "scripts/pantheon_cli.py")]
 
     def cli(*args):
         run = subprocess.run([*command, *args], cwd=work, env={"HOME": str(home), "USERPROFILE": str(home)},
@@ -175,11 +184,11 @@ def test_relocated_claude_marketplace_runtime(tmp_path):
         return json.loads(run.stdout)
 
     methods = cli("doctor")["skills"]
-    runtime = agent / "runtime/buffett/skill_resources"
+    runtime = agent / "runtime/pantheon/skill_resources"
     assert {name: Path(method["path"]) for name, method in methods.items()} == {
-        name: runtime / name for name in VERSIONS
+        name: runtime / SOURCES[name] for name in VERSIONS
     }
-    assert Path(cli("storage")["data_dir"]) == home / ".pondux"
+    assert Path(cli("storage")["data_dir"]) == home / ".pantheon"
     valuation = cli("value", str(fixture))
     assert valuation["result"]["value_per_share"] == "30.000000"
     assert valuation["calculator_sha256"] == methods["intrinsic-valuation"]["dcf_sha256"]
@@ -216,7 +225,7 @@ def test_marketplace_rejects_invalid_release(tmp_path, damage):
         dcf.unlink()
     elif damage == "link":
         dcf.unlink()
-        dcf.symlink_to(SOURCE / "intrinsic-valuation" / DCF_SCRIPT)
+        dcf.symlink_to(SOURCE / SOURCES["intrinsic-valuation"] / DCF_SCRIPT)
     else:
         (tmp_path / PLUGIN / "research.sqlite3").touch()
     assert build("--output", tmp_path, "--check", check=False).returncode == 2

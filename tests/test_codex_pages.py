@@ -6,8 +6,8 @@ import shutil
 import sys
 from pathlib import Path
 
-from buffett.cli import main
-from buffett.research import codex
+from pantheon.cli import main
+from pantheon.research import codex
 
 
 def prepared_task():

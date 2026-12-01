@@ -5,16 +5,16 @@ from pathlib import Path
 
 import pytest
 
-from buffett.cli import main
-from buffett.common import canonical
-from buffett.edgar.facts import compact_fact, facts_at
-from buffett.edgar.sec import SecFixture, cutoff_time, sync
-from buffett.finance import scenario_template
-from buffett.finance.price_priority import QUOTE_FIELDS
-from buffett.finance.valuation import plan
-from buffett.research.workflow import resolve_basis
-from buffett.skills import Skills
-from buffett.storage.db import database
+from pantheon.cli import main
+from pantheon.common import canonical
+from pantheon.edgar.facts import compact_fact, facts_at
+from pantheon.edgar.sec import SecFixture, cutoff_time, sync
+from pantheon.finance import scenario_template
+from pantheon.finance.price_priority import QUOTE_FIELDS
+from pantheon.finance.valuation import plan
+from pantheon.research.workflow import resolve_basis
+from pantheon.skills import Skills
+from pantheon.storage.db import database
 
 
 CIK = "9999999999"
@@ -131,7 +131,7 @@ def test_cli_writes_a_new_template_and_never_overwrites(tmp_path, capsys):
 
 def test_debt_components_resolve_to_the_version_a_valuation_run_sees():
     from test_screen_metrics import CIK as ISSUER, CUT, PERIODS, annual, filing, issuer, observations
-    from buffett.finance.metrics import CASH
+    from pantheon.finance.metrics import CASH
 
     with database(":memory:") as connection:
         issuer(connection)

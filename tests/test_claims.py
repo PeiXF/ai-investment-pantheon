@@ -1,6 +1,6 @@
 import pytest
 
-from buffett.research.claims import render_claim, validate_claims, validate_qualitative_text
+from pantheon.research.claims import render_claim, validate_claims, validate_qualitative_text
 
 
 def observation(identifier, *, metric="Revenues", value="96221000000", start="2026-04-27", end="2026-07-26"):
@@ -109,7 +109,7 @@ def test_ordinary_references_and_concrete_followups_are_allowed():
 def test_rejected_claims_name_the_claim_and_the_mismatched_fields():
     import pytest
 
-    from buffett.research.claims import validate_claims
+    from pantheon.research.claims import validate_claims
 
     evidence = {"O-1": {"id": "O-1", "tag": "Revenues", "unit": "USD", "start": "", "end": "2024-12-31",
                         "value": "100", "kind": "instant", "accession": "A", "taxonomy": "us-gaap"}}
@@ -127,7 +127,7 @@ def test_rejected_claims_name_the_claim_and_the_mismatched_fields():
 def test_a_stated_result_is_accepted_only_when_it_matches_the_program():
     import pytest
 
-    from buffett.research.claims import render_claim, validate_claims
+    from pantheon.research.claims import render_claim, validate_claims
 
     base = {"accession": "A", "taxonomy": "us-gaap", "unit": "USD", "start": "2024-01-29", "end": "2025-01-26",
             "kind": "annual"}

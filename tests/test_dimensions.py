@@ -7,13 +7,13 @@ from pathlib import Path
 
 import pytest
 
-from buffett.cli import main
-from buffett.edgar import dimensions
-from buffett.edgar.facts import filings_at
-from buffett.edgar.filing_text import fetch_filing_text
-from buffett.edgar.sec import SecFixture, sync
-from buffett.research.claims import render_claim, validate_claims
-from buffett.storage.db import database
+from pantheon.cli import main
+from pantheon.edgar import dimensions
+from pantheon.edgar.facts import filings_at
+from pantheon.edgar.filing_text import fetch_filing_text
+from pantheon.edgar.sec import SecFixture, sync
+from pantheon.research.claims import render_claim, validate_claims
+from pantheon.storage.db import database
 
 
 CIK = "9999999999"

@@ -5,10 +5,10 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-NAME = "pondux"
-DISPLAY_NAME = "Pondux"
+NAME = "pantheon"
+DISPLAY_NAME = "AI Investment Pantheon"
 LEGACY_NAME = "ai-buffett"
-LAUNCHER = 'python3 -I -B "<本 Skill 目录>/scripts/buffett_cli.py"'
+LAUNCHER = 'python3 -I -B "<本 Skill 目录>/scripts/pantheon_cli.py"'
 LICENSE_FILES = ("LICENSE", "COMMERCIAL-LICENSING.md", "THIRD_PARTY_NOTICES.md")
 
 
@@ -17,25 +17,25 @@ def release_files(read_file=Path.read_bytes, *, name=NAME):
     entry = entry.replace(f"name: {NAME}-local\n", f"name: {name}\n", 1)
     entry = entry.replace(f"# 本地 {DISPLAY_NAME}", f"# {DISPLAY_NAME}", 1)
     entry = entry.replace("在当前项目根目录执行", "保持当前工作目录，将路径替换为本 Skill 的实际安装位置后执行", 1)
-    entry = entry.replace("python3 -m buffett", LAUNCHER)
+    entry = entry.replace("python3 -m pantheon", LAUNCHER)
     entry = entry.replace("../../../examples/us-large-cap.csv", "assets/us-large-cap.csv")
     files = {
         Path("SKILL.md"): entry.encode("utf-8"),
-        Path("scripts/buffett_cli.py"): read_file(ROOT / "scripts/codex_skill_cli.py"),
+        Path("scripts/pantheon_cli.py"): read_file(ROOT / "scripts/codex_skill_cli.py"),
     }
     files.update({Path(name): read_file(ROOT / name) for name in LICENSE_FILES})
-    runtime = ROOT / "buffett"
+    runtime = ROOT / "pantheon"
     for source in sorted(runtime.rglob("*.py")):
         relative = source.relative_to(runtime)
         if relative.parts[0] != "skill_resources":
-            files[Path("runtime/buffett") / relative] = read_file(source)
+            files[Path("runtime/pantheon") / relative] = read_file(source)
     for source in sorted((runtime / "skill_resources").rglob("*")):
         if source.suffix not in {".csv", ".md", ".py", ".yaml"} or not source.is_file():
             continue
         relative = source.relative_to(runtime)
         if source.name == "SKILL.md":
             relative = relative.with_name("WORKFLOW.md")
-        files[Path("runtime/buffett") / relative] = read_file(source)
+        files[Path("runtime/pantheon") / relative] = read_file(source)
     files[Path("assets/us-large-cap.csv")] = read_file(ROOT / "examples/us-large-cap.csv")
     return files
 

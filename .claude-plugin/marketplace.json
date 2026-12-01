@@ -1,13 +1,13 @@
 {
-  "name": "pondux",
+  "name": "pantheon",
   "owner": {
-    "name": "Pondux"
+    "name": "AI Investment Pantheon"
   },
   "description": "Evidence-based research and valuation for US non-financial companies.",
   "plugins": [
     {
-      "name": "pondux",
-      "source": "./plugins/pondux"
+      "name": "pantheon",
+      "source": "./plugins/pantheon"
     }
   ]
 }

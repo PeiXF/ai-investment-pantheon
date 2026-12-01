@@ -1,3 +1,3 @@
-from .cli import main
+from pantheon.cli import main
 
 raise SystemExit(main())

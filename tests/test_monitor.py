@@ -6,15 +6,15 @@ from pathlib import Path
 
 import pytest
 
-from buffett.edgar.sec import SecFixture, sync
-from buffett.monitoring import scheduler as monitor
-from buffett.monitoring.scheduler import cycle, quarterly_change_kind, status, watchlist
-from buffett.research import codex
-from buffett.research.draft import DraftValidationError
-from buffett.research.workflow import show
-from buffett.skills import Skills
-from buffett.storage import ledger
-from buffett.storage.db import database
+from pantheon.edgar.sec import SecFixture, sync
+from pantheon.monitoring import scheduler as monitor
+from pantheon.monitoring.scheduler import cycle, quarterly_change_kind, status, watchlist
+from pantheon.research import codex
+from pantheon.research.draft import DraftValidationError
+from pantheon.research.workflow import show
+from pantheon.skills import Skills
+from pantheon.storage import ledger
+from pantheon.storage.db import database
 from run_offline import sample_draft
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,7 +39,7 @@ def test_scheduler_detects_and_queues_changes_without_writing_a_memo(tmp_path):
     path = tmp_path / "monitor.sqlite3"
     baseline = seed(path)
     runs = subprocess.run(
-        [sys.executable, "-S", "-m", "buffett", "--db", str(path), "monitor", str(WATCH),
+        [sys.executable, "-S", "-m", "pantheon", "--db", str(path), "monitor", str(WATCH),
          "--fixture", str(REVISED.directory), "--as-of", AFTER, "--interval-seconds", "1", "--cycles", "2"],
         cwd=ROOT, capture_output=True, text=True, check=True, timeout=30,
     )

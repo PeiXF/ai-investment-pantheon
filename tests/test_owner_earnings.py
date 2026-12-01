@@ -2,7 +2,7 @@ from copy import deepcopy
 
 import pytest
 
-from buffett.finance.owner_earnings import calculate, evidence_ids
+from pantheon.finance.owner_earnings import calculate, evidence_ids
 
 
 ACCESSION = "0000320193-25-000100"

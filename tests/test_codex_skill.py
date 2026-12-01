@@ -4,27 +4,27 @@ import subprocess
 import sys
 from pathlib import Path
 
-from buffett.skills import MODES, VERSIONS, Skills
+from pantheon.skills import MODES, VERSIONS, Skills
 
 
 ROOT = Path(__file__).resolve().parents[1]
-RELEASE = ROOT / "skills/pondux"
+RELEASE = ROOT / "skills/pantheon"
 
 
 def test_codex_skill_release_is_current():
     subprocess.run([sys.executable, str(ROOT / "scripts/build_codex_skill.py"), "--check"],
                    check=True, timeout=15)
-    assert "name: pondux\n" in (RELEASE / "SKILL.md").read_text(encoding="utf-8")
+    assert "name: pantheon\n" in (RELEASE / "SKILL.md").read_text(encoding="utf-8")
 
 
 def test_standalone_codex_skill(tmp_path, monkeypatch):
-    for name in ("PYTHONPATH", "PONDUX_DATA_DIR", "BUFFETT_DATA_DIR"):
+    for name in ("PYTHONPATH", "PANTHEON_DATA_DIR", "PONDUX_DATA_DIR", "BUFFETT_DATA_DIR"):
         monkeypatch.delenv(name, raising=False)
     home = tmp_path / "user home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
-    install = tmp_path / "user skills/pondux"
+    install = tmp_path / "user skills/pantheon"
     shutil.copytree(RELEASE, install)
     work = tmp_path / "research workspace"
     work.mkdir()
@@ -34,7 +34,7 @@ def test_standalone_codex_skill(tmp_path, monkeypatch):
 
     def cli(*args, draft=None, cwd=work):
         run = subprocess.run(
-            [sys.executable, "-I", "-B", str(install / "scripts/buffett_cli.py"), *map(str, args)],
+            [sys.executable, "-I", "-B", str(install / "scripts/pantheon_cli.py"), *map(str, args)],
             cwd=cwd, text=True, encoding="utf-8", capture_output=True, check=True, timeout=15,
             input=json.dumps(draft, ensure_ascii=False) if draft is not None else None,
         )
@@ -42,12 +42,12 @@ def test_standalone_codex_skill(tmp_path, monkeypatch):
 
     assets = ROOT / "tests/fixtures"
     assert [path.name for path in (install / "assets").iterdir()] == ["us-large-cap.csv"]
-    assert cli("storage")["data_dir"] == str((home / ".pondux").resolve())
+    assert cli("storage")["data_dir"] == str((home / ".pantheon").resolve())
     skills = cli("doctor")["skills"]
     assert set(skills) == set(VERSIONS)
     assert all(Path(item["path"]).is_relative_to(install) for item in skills.values())
     source = Skills()
-    installed = Skills(install / "runtime/buffett/skill_resources")
+    installed = Skills(install / "runtime/pantheon/skill_resources")
     for mode in MODES:
         assert installed.for_research(mode, valuation=True) == source.for_research(mode, valuation=True)
     assert cli("value", assets / "dcf-single.json")["result"]["value_per_share"] == "30.000000"
@@ -87,7 +87,7 @@ def test_standalone_codex_skill(tmp_path, monkeypatch):
     assert cli("show", *next_scope, "--codex", cwd=later_work)["baseline_id"] == previous["id"]
     later = cli("codex-prepare", "9999999999", "--as-of", "2024-11-08", "--mode", previous["mode"], cwd=later_work)
     assert later["status"] == "unchanged" and later["memo_id"] == new["memo_id"]
-    assert (home / ".pondux/research.sqlite3").is_file()
+    assert (home / ".pantheon/research.sqlite3").is_file()
     for directory in (work, later_work, install):
-        assert not (directory / ".pondux").exists()
-        assert not (directory / ".buffett").exists()
+        for name in (".pantheon", ".pondux", ".buffett"):
+            assert not (directory / name).exists()

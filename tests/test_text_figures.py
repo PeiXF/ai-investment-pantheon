@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from buffett.cli import main
-from buffett.research import text_figures
-from buffett.research.report import render
+from pantheon.cli import main
+from pantheon.research import text_figures
+from pantheon.research.report import render
 
 
 SOURCE = "https://www.sec.gov/Archives/edgar/data/9999999999/999999999924000001/sample2023.htm"

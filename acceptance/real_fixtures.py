@@ -22,16 +22,16 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from buffett.common import canonical, now  # noqa: E402
-from buffett.edgar.dimensions import REVENUE  # noqa: E402
-from buffett.edgar.facts import ANNUAL_FORMS, filings_at  # noqa: E402
-from buffett.edgar.filing_text import (annual_amendment_scopes, annual_text_filings, cached_excerpts, fetch_filing_text,  # noqa: E402
+from pantheon.common import canonical, now  # noqa: E402
+from pantheon.edgar.dimensions import REVENUE  # noqa: E402
+from pantheon.edgar.facts import ANNUAL_FORMS, filings_at  # noqa: E402
+from pantheon.edgar.filing_text import (annual_amendment_scopes, annual_text_filings, cached_excerpts, fetch_filing_text,  # noqa: E402
                                       part_iii_only_scopes, select_filings)
-from buffett.edgar.sec import NEW_YORK, SecHTTP, cik_number, cutoff_time, iso_date, sync  # noqa: E402
-from buffett.finance.metrics import extract_metrics  # noqa: E402
-from buffett.research import codex  # noqa: E402
-from buffett.skills import MODES, Skills  # noqa: E402
-from buffett.storage.db import database  # noqa: E402
+from pantheon.edgar.sec import NEW_YORK, SecHTTP, cik_number, cutoff_time, iso_date, sync  # noqa: E402
+from pantheon.finance.metrics import extract_metrics  # noqa: E402
+from pantheon.research import codex  # noqa: E402
+from pantheon.skills import MODES, Skills  # noqa: E402
+from pantheon.storage.db import database  # noqa: E402
 
 
 MANIFEST = Path(__file__).with_name("real-fixtures.json")
@@ -328,12 +328,12 @@ def check(manifest_path, store, *, only=()):
 
 
 def main(argv=None):
-    from buffett.cli import default_data_dir, sec_client
+    from pantheon.cli import default_data_dir, sec_client
 
     home = Path.home()
-    current_store = home / ".pondux" / "real-fixtures"
-    legacy_store = home / ".ai-buffett" / "real-fixtures"
-    default_store = legacy_store if legacy_store.is_dir() and not current_store.is_dir() else current_store
+    current_store, *legacy_stores = (home / name / "real-fixtures" for name in (".pantheon", ".pondux", ".ai-buffett"))
+    default_store = current_store if current_store.is_dir() else next(
+        (store for store in legacy_stores if store.is_dir()), current_store)
     root = argparse.ArgumentParser(description="真实公司回归集：抓取 SEC 原始文件，离线回放测量选段与覆盖率")
     root.add_argument("--manifest", type=Path, default=MANIFEST)
     root.add_argument("--store", type=Path, default=default_store, help="仓库外的原始文件存储目录")
