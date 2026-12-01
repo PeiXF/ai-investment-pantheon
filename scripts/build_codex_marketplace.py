@@ -14,6 +14,8 @@ LICENSE_FILES = ("LICENSE", "COMMERCIAL-LICENSING.md", "THIRD_PARTY_NOTICES.md")
 DESCRIPTION = "Evidence-based research and valuation for US non-financial companies."
 SHORT_DESCRIPTION = "Evidence-based stock research"
 REPOSITORY = "https://github.com/PeiXF/ai-investment-pantheon"
+AUTHOR_NAME = "Xianfeng Pei"
+AUTHOR = {"name": AUTHOR_NAME, "url": "https://github.com/PeiXF"}
 CATEGORY = "Finance"
 SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
 MARKETPLACE = Path(".agents/plugins/marketplace.json")
@@ -93,8 +95,12 @@ def agent_files(read_file=Path.read_bytes):
 
 def release_files_for_marketplace():
     version = plugin_version()
-    interface = {"displayName": DISPLAY_NAME, "shortDescription": SHORT_DESCRIPTION, "category": CATEGORY}
+    interface = {
+        "displayName": DISPLAY_NAME, "shortDescription": SHORT_DESCRIPTION, "category": CATEGORY,
+        "developerName": AUTHOR_NAME, "websiteURL": REPOSITORY,
+    }
     identity = {"name": NAME, "version": version, "description": DESCRIPTION}
+    publisher = {"author": AUTHOR, "homepage": REPOSITORY, "repository": REPOSITORY}
     plugin_source = f"./{PLUGIN.as_posix()}"
     files = {
         MARKETPLACE: json_bytes({
@@ -108,20 +114,20 @@ def release_files_for_marketplace():
             }],
         }),
         PLUGIN / "plugin.json": json_bytes({
-            "$schema": SCHEMA, **identity, "repository": REPOSITORY,
+            "$schema": SCHEMA, **identity, **publisher,
             "extensions": {"com.openai": {"interface": interface}},
         }),
         PLUGIN / ".codex-plugin/plugin.json": json_bytes({
-            **identity, "skills": "./skills/", "interface": interface,
+            **identity, **publisher, "skills": "./skills/", "interface": interface,
         }),
         CLAUDE_MARKETPLACE: json_bytes({
             "name": NAME,
-            "owner": {"name": DISPLAY_NAME},
+            "owner": {"name": AUTHOR_NAME},
             "description": DESCRIPTION,
             "plugins": [{"name": NAME, "source": plugin_source}],
         }),
         PLUGIN / ".claude-plugin/plugin.json": json_bytes({
-            **identity, "displayName": DISPLAY_NAME, "author": {"name": DISPLAY_NAME},
+            **identity, "displayName": DISPLAY_NAME, **publisher,
         }),
     }
     files.update({PLUGIN / name: read_source(ROOT / name) for name in LICENSE_FILES})

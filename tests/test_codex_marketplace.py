@@ -11,6 +11,9 @@ from pantheon.skills import CORE, DCF_SCRIPT, LINK, PLUGIN_VERSION, SOURCES, VER
 
 
 ROOT = Path(__file__).resolve().parents[1]
+REPOSITORY = "https://github.com/PeiXF/ai-investment-pantheon"
+AUTHOR = {"name": "Xianfeng Pei", "url": "https://github.com/PeiXF"}
+PUBLISHER = {"author": AUTHOR, "homepage": REPOSITORY, "repository": REPOSITORY}
 BUILDER = ROOT / "scripts/build_codex_marketplace.py"
 INDEX = Path(".agents/plugins/marketplace.json")
 CLAUDE_INDEX = Path(".claude-plugin/marketplace.json")
@@ -47,10 +50,11 @@ def test_marketplace_manifests():
     assert directory == ROOT / PLUGIN
     portable = read_manifest(directory / "plugin.json")
     codex = read_manifest(directory / ".codex-plugin/plugin.json")
-    assert set(portable) == {"$schema", "name", "version", "description", "repository", "extensions"}
-    assert set(codex) == {"name", "version", "description", "skills", "interface"}
+    assert set(portable) == {"$schema", "name", "version", "description", *PUBLISHER, "extensions"}
+    assert set(codex) == {"name", "version", "description", *PUBLISHER, "skills", "interface"}
     assert portable["$schema"] == "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
-    assert portable["repository"] == "https://github.com/PeiXF/ai-investment-pantheon"
+    for key, value in PUBLISHER.items():
+        assert portable[key] == codex[key] == value
     assert portable["name"] == codex["name"] == entry["name"]
     assert codex["version"] == portable["version"] == PLUGIN_VERSION
     project = (ROOT / "pyproject.toml").read_text(encoding="utf-8").split("[project]", 1)[1]
@@ -61,6 +65,7 @@ def test_marketplace_manifests():
     assert codex["interface"] == {
         "displayName": index["interface"]["displayName"],
         "shortDescription": "Evidence-based stock research", "category": entry["category"],
+        "developerName": AUTHOR["name"], "websiteURL": REPOSITORY,
     }
 
 
@@ -76,14 +81,13 @@ def test_claude_marketplace_manifests_and_default_skill_layout():
 
     portable = read_manifest(directory / "plugin.json")
     claude = read_manifest(directory / CLAUDE_MANIFEST)
-    publisher = {"name": "AI Investment Pantheon"}
     assert index == {
-        "name": codex_index["name"], "owner": publisher,
+        "name": codex_index["name"], "owner": {"name": AUTHOR["name"]},
         "description": portable["description"], "plugins": [entry],
     }
     assert claude == {
         "name": entry["name"], "version": PLUGIN_VERSION, "description": portable["description"],
-        "displayName": codex_index["interface"]["displayName"], "author": publisher,
+        "displayName": codex_index["interface"]["displayName"], **PUBLISHER,
     }
     assert claude["version"] == portable["version"]
 

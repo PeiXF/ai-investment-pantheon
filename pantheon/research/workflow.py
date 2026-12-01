@@ -62,6 +62,13 @@ evidence.capital_checks 为程序复算的历史资本核查。定性推断或�
 选择金额或决策影响最大的资本用途，说明它如何改变继续再投资或返还股东的判断。公司整体增量回报只能作历史线索。复查并购并表、基期景气、税率和投入资本变化，区分总购置额和增长投入、回购支出和实际股数变化。
 比率缺失、投入分母很薄或重要现金用途未见可比披露时，指出需要查的附注或分部经营数据。不得根据公司整体变化把回报直接归给某个项目或预测未来。
 """
+# A committee shares one evidence package, so a member can see evidence that another member asked for.
+SHARED_PROXY_NOTE = """
+evidence.passages 中 form 为 DEF 14A 的段落来自最近一份最终代理声明，是委员会为其他委员采集的共用证据。按本方法的需要决定是否引用，不必因此改变研究重点。
+"""
+COMMITTEE_INSTRUCTIONS = """
+你是投资委员会的一位委员，按本大师的方法独立撰写底稿。其他委员读同一份证据、各自成稿，最后由主席并列比较各份底稿的 status、judgment.confidence、judgment.summary、judgment.counterevidence 和 judgment.falsification，这几项要写清楚。按本方法得出自己的判断，不揣测或迎合其他委员的结论，也不打开其他委员的材料或底稿。
+"""
 
 
 def issuer_scope(connection, cik):
@@ -307,10 +314,8 @@ def fit_segment_facts(instructions, evidence, valuation):
     evidence["segment_facts"] = [row for index, row in enumerate(rows) if index in kept]
 
 
-def build_input(connection, skills, cik, as_of, mode, *, spec=None, accessions=(), master=DEFAULT_MASTER):
-    profile = masters.get(master)
-    profile.plan(mode)
-    extras = profile.sources(mode)
+def _shared_evidence(connection, skills, cik, as_of, mode, spec):
+    """Evidence every master reads in this mode, before filing passages are chosen."""
     cutoff = cutoff_time(as_of)
     dataset = issuer_scope(connection, cik)
     evidence, _, filings = snapshot_at(connection, cik, as_of, dataset)
@@ -332,7 +337,12 @@ def build_input(connection, skills, cik, as_of, mode, *, spec=None, accessions=(
         valuation = plan(skills, spec, pool, resolve_basis, cutoff, cik=cik, tickers=tickers)
     if valuation:
         include_valuation_basis(evidence, valuation, filings)
-    methods = skills.for_research(mode, valuation=valuation is not None, master=master)
+    return cutoff, evidence, filings, snapshot_hash, capital_review, valuation
+
+
+def _method_instructions(skills, profile, mode, evidence, valuation, capital_review, extras, *, committee=False):
+    """One master's methods and research instructions over the evidence it reads."""
+    methods = skills.for_research(mode, valuation=valuation is not None, master=profile.key)
     instructions = INSTRUCTIONS + "\n" + "\n".join(f"## {path}\n{body}" for path, body in methods.items())
     if any(is_earnings_announcement(row) for row in evidence["filings"]):
         instructions += "\n只有读到正文摘录才能分析 8-K 内容。业绩附件是公司公告口径，正式财务数值的可复算主张来自标准事实。"
@@ -345,28 +355,59 @@ def build_input(connection, skills, cik, as_of, mode, *, spec=None, accessions=(
     if evidence.get("segment_facts"):
         instructions += "\n" + SEGMENT_CHECKS
     if "proxy" in extras:
-        instructions += "\n" + PROXY_INSTRUCTIONS
+        instructions += "\n" + (PROXY_INSTRUCTIONS if "proxy" in profile.sources(mode) else SHARED_PROXY_NOTE)
     if valuation and valuation.get("price_assessment"):
         instructions += ("\n估值的 price_assessment 用于比较指定情景下的研究优先级。"
                          "根据报价时点、保守价值、压力底线和会改变排序的事实说明取舍。"
                          "报价为操作方提供，情景现金、股数和净义务需要核对。数值已由程序列示。")
+    if committee:
+        instructions += "\n" + COMMITTEE_INSTRUCTIONS
+    return methods, instructions
+
+
+def build_panel(connection, skills, cik, as_of, mode, members, *, spec=None, accessions=(), committee=True):
+    """Research inputs for several masters over one evidence package, keyed by master.
+
+    Every member reads the same evidence: the extra sources any member asks for are collected once, and filing
+    passages are budgeted for the longest instructions so each member's materials fit. Each member keeps its own
+    methods, draft sections and fingerprint.
+    """
+    profiles = [masters.get(key) for key in members]
+    for profile in profiles:
+        profile.plan(mode)
+    extras = masters.panel_sources(members, mode)
+    cutoff, evidence, filings, snapshot_hash, capital_review, valuation = _shared_evidence(
+        connection, skills, cik, as_of, mode, spec)
+    prepared = {profile.key: _method_instructions(skills, profile, mode, evidence, valuation, capital_review, extras,
+                                                  committee=committee) for profile in profiles}
+    longest = max((instructions for _, instructions in prepared.values()), key=lambda text: len(text.encode()))
     # Passages are chosen last so the byte budget matches the prepared materials.
-    fit_segment_facts(instructions, evidence, valuation)
+    fit_segment_facts(longest, evidence, valuation)
     evidence["passages"] = cached_excerpts(connection, cik, filings, mode, accessions=accessions,
-                                           max_bytes=passage_budget(instructions, evidence, valuation), extras=extras)
-    settings = {
-        "mode": mode, "master": master, "backend": "codex", "plugin_version": PLUGIN_VERSION,
-        "instruction_hash": digest(instructions),
-        "draft_version": DRAFT_VERSION, "method_resources": {path: digest(body) for path, body in methods.items()},
-    }
-    if extras:
-        settings["evidence_sources"] = list(extras)
-    fingerprint_inputs = {"settings": settings, "evidence": evidence, "valuation": valuation}
-    if capital_review is not None:
-        fingerprint_inputs["capital_review"] = capital_review
-    fingerprint = digest(fingerprint_inputs)
-    return ResearchInput(cutoff, evidence, valuation, snapshot_hash, instructions, settings, fingerprint, methods,
-                         capital_review=capital_review)
+                                           max_bytes=passage_budget(longest, evidence, valuation), extras=extras)
+    tasks = {}
+    for profile in profiles:
+        methods, instructions = prepared[profile.key]
+        settings = {
+            "mode": mode, "master": profile.key, "backend": "committee" if committee else "codex",
+            "plugin_version": PLUGIN_VERSION, "instruction_hash": digest(instructions),
+            "draft_version": DRAFT_VERSION, "method_resources": {path: digest(body) for path, body in methods.items()},
+        }
+        if extras:
+            settings["evidence_sources"] = list(extras)
+        if committee:
+            settings["committee"] = list(members)
+        fingerprint_inputs = {"settings": settings, "evidence": evidence, "valuation": valuation}
+        if capital_review is not None:
+            fingerprint_inputs["capital_review"] = capital_review
+        tasks[profile.key] = ResearchInput(cutoff, evidence, valuation, snapshot_hash, instructions, settings,
+                                           digest(fingerprint_inputs), methods, capital_review=capital_review)
+    return tasks
+
+
+def build_input(connection, skills, cik, as_of, mode, *, spec=None, accessions=(), master=DEFAULT_MASTER):
+    return build_panel(connection, skills, cik, as_of, mode, (master,), spec=spec, accessions=accessions,
+                       committee=False)[master]
 
 
 def research_payload(task, latest, *, monitor_job=None):

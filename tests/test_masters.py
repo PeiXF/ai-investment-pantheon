@@ -238,6 +238,8 @@ def test_master_skills_do_not_overlap():
         description = next(line for line in text.splitlines() if line.startswith("description:"))
         others = [other.name.split("·")[-1] for other in MASTERS.values() if other is not master]
         assert not any(name in description for name in others)
+        # A master's skill answers only when the user names that master; unnamed requests go to the research entry.
+        assert "仅在用户点名" in description and master.name.split("·")[-1] in description
         entry = next(line for line in text.splitlines() if "视为进入" in line)
         triggers[master.key] = set(re.findall(r"「([^」]+)」", entry))
         assert triggers[master.key]
@@ -245,3 +247,6 @@ def test_master_skills_do_not_overlap():
     for index, key in enumerate(keys):
         for other in keys[index + 1:]:
             assert not triggers[key] & triggers[other]
+    research_entry = (ROOT / ".agents/skills/pantheon-local/SKILL.md").read_text(encoding="utf-8")
+    routing = next(line for line in research_entry.splitlines() if line.startswith("description:"))
+    assert "没有点名大师" in routing and "投资委员会" in routing

@@ -90,7 +90,7 @@ pantheon codex-page prepared/320193-financial.json --page 1
 pantheon show 320193 --as-of 2025-01-31 --mode financial --format markdown
 ```
 
-- 研究默认由巴菲特主导。`pantheon masters` 列出已登记的大师、对应 Skill 和支持的模式。要换一位大师，在 `codex-prepare`、`codex-validate`、`codex-save` 和 `show` 中加 `--master <键名>`，例如用 `--master munger` 按芒格的方法研究，底稿另需反向检验和激励检验两个字段，`financial` 和 `full` 模式还会采集并引用最近一份代理声明（DEF 14A）中关于薪酬考核与关联交易的段落，可先用 `filing-text --master munger` 预取；用 `--output` 写出的材料会记住大师，`--prepared` 续写时无需再指定。每位大师的底稿各自成链，同一公司不同大师的研究互不作为基线。`memos` 列出每份底稿所属的大师，`watch`、`screen-review` 和 `monitor` 也可用 `--master` 对照或登记该大师的研究。
+- 命令行的单人研究默认由巴菲特主导；在对话中没有点名大师时会召开投资委员会，见[投资委员会](#投资委员会)。`pantheon masters` 列出已登记的大师、对应 Skill 和支持的模式。要换一位大师，在 `codex-prepare`、`codex-validate`、`codex-save` 和 `show` 中加 `--master <键名>`，例如用 `--master munger` 按芒格的方法研究，底稿另需反向检验和激励检验两个字段，`financial` 和 `full` 模式还会采集并引用最近一份代理声明（DEF 14A）中关于薪酬考核与关联交易的段落，可先用 `filing-text --master munger` 预取；用 `--output` 写出的材料会记住大师，`--prepared` 续写时无需再指定。每位大师的底稿各自成链，同一公司不同大师的研究互不作为基线。`memos` 列出每份底稿所属的大师，`watch`、`screen-review` 和 `monitor` 也可用 `--master` 对照或登记该大师的研究。
 - `screen` 侧重业务和近期结果，`moat` 侧重竞争与客户，`financial` 侧重现金流、义务和资本配置，`full` 综合覆盖。各模式按优先级最多装入 16、24、24、36 段，材料上限为 300 kB。配置 SEC 联系信息后，准备时可补取已入库申报正文。用 `--cached-only` 仅用已有缓存，用 `--filing <申报号>` 优先读取指定的已入库申报，用 `filing-text --refresh` 更新正文缓存。
 - 选档按经济期间区分年报和更新的季报。同一期间的年报修订若明确只补 Part III，业务证据以原始 10-K 为主。实质性修订或范围不明的修订保留为候选证据。截止时点之后才披露的申报不会进入研究。
 - 底稿保存证据快照、此前底稿编号、财务变更、方法指纹、估值假设和 DCF 结果。准备时返回 `unchanged` 即可回读已有底稿。需要在同一证据上修订判断时，准备和保存均使用 `--revise`，并沿用相同的 `--filing`、情景文件和数据路径。
@@ -163,6 +163,26 @@ pantheon codex-save --prepared prepared/320193-financial.json --draft draft.json
 - 报价是操作方提供的记录。应用校验 CIK、代码、USD、时间和 HTTPS 来源格式，同股类、实际成交及拆股口径由操作者复核。`close` 可用交易日期，按美东日终计入可用证据。`intraday` 需要带时区的时点。相距研究截止超过七个美东日历日的报价标为过期，晚于截止的输入会被拒绝。
 - 两个情景都做折现率上调 0.5 个百分点的压力测试。永续终值另做增速下调及两项同时变动。用下行值与全部压力值中最低的每股价值计算安全边际，即 `(价值 − 报价) / 价值`。普通股权益落为非正时判为压力下价格优势消失。压力资料不全的候选留待补证。20% 和七天是本应用的研究规则。
 - 将同一情景文件传给 `screen` 模式的 `codex-prepare` 和 `codex-save`，再对同截止时点的筛查文件运行 `screen-review`。每家公司使用自己的情景和报价。`--promotions` 继续由操作者明确记录选择及对照理由。
+
+## 投资委员会
+
+在对话中研究一家公司或询问投资建议而没有点名大师时，`pantheon` 研究入口会召开投资委员会：全体支持该研究模式的大师用同一份证据各自独立写底稿，再由主席比较。点名一位大师时仍由该大师单独研究；点名几位时只请这几位组成委员会。命令行中 `codex-prepare` 的默认仍是巴菲特单人研究，委员会使用下面这组命令。
+
+```sh
+pantheon committee-prepare 320193 --as-of 2025-01-31 --mode full
+pantheon codex-page <prepared>/buffett.json --page 1
+pantheon committee-validate --prepared <prepared> --member buffett
+pantheon committee-chair --prepared <prepared>
+pantheon committee-validate --prepared <prepared> --chair
+pantheon committee-save --prepared <prepared>
+pantheon committee-show 320193 --as-of 2025-01-31 --mode full --format markdown
+```
+
+- `committee-prepare` 默认把材料写到 `<数据目录>/prepared/<CIK>-committee-<模式>/run-<research_key 前缀>/`，返回值中的 `prepared` 就是这个目录。目录里有委员会清单 `committee.json` 和每位委员一份材料 `<键名>.json`；委员把底稿写到 `drafts/<键名>.json`，主席写到 `drafts/chair.json`。`independent_drafts` 列出每位委员的材料、页数、底稿路径和可直接交给子 agent 的 `brief`。`--members buffett,munger` 指定委员，至少两位；`--revise`、`--filing`、`--scenarios`、`--cached-only` 与 `codex-prepare` 相同。证据和上次委员会都没有变化时返回 `unchanged`。
+- 所有委员读同一份证据：任一委员需要的额外证据（例如芒格在 `financial`、`full` 模式采集的代理声明）对全体委员可见，各委员仍按自己的方法和专属字段撰写，校验规则与单人底稿相同。委员材料只能用 `committee-validate` 预检，不能用 `codex-save` 单独保存。
+- Claude Code 可为每位委员开一个子 agent 并行撰写，委员之间看不到彼此的底稿。Codex 在同一对话中依次撰写，独立性靠流程约束：按顺序逐位撰写，每位预检通过后再写下一位，不回看也不改动已通过的底稿。
+- `committee-chair` 在全部委员底稿通过后写出主席材料 `chair.json`，其中有程序提取的可比字段：经完成度校正的研究状态、证据把握、结论、最强反证、改变判断的条件和首要缺口，以及研究状态和证据把握的分布。主席汇总包含 `summary`、`consensus`（至少两位委员共同支持的判断）、`disagreements`（至少两位委员的立场、分歧来源和如何裁决）和 `next_evidence`，只能引用相应委员已经引用过的证据。委员研究状态不同时必须写出分歧。生成主席材料后改动委员底稿，预检和保存会返回过期，需要重新运行 `committee-chair`。
+- `committee-save` 重新核对证据、全部委员底稿和主席汇总，在一个事务里保存。委员会的完成度由委员底稿决定，任一委员证据有限时为证据有限。委员底稿另成一链，不作为单人研究、监测和快筛对照的基线；用 `memos --backend committee` 列出，用 `show <CIK> --as-of <时间> --mode <模式> --master <键名> --backend committee --format markdown` 查看全文。监测待办、批量筛查和观察名单仍按单人流程进行。
 
 ## v1.0 范围与验收
 

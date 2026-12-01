@@ -7,11 +7,11 @@ from .common import load_json
 from .masters import DEFAULT_MASTER, FINANCE, MASTERS, MOAT, SPECIALISTS, VALUATION
 from .masters import get as master_by_key
 
-PLUGIN_VERSION = "2.0.0"
+PLUGIN_VERSION = "2.1.0"
 # Method versions of every master's skill, then of the specialist skills that all masters share.
 VERSIONS = {
-    "buffett-investing": "0.4.2",
-    "munger-investing": "0.1",
+    "buffett-investing": "0.4.3",
+    "munger-investing": "0.1.1",
     "business-moat": "0.2",
     "financial-forensics": "0.2",
     "intrinsic-valuation": "0.2.1",
