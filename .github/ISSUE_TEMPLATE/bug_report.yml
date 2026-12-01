@@ -1,0 +1,46 @@
+name: Bug report
+description: Report a reproducible problem with Pondux, including SEC data or valuation results.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English and 简体中文 are welcome. Use the [private reporting form](https://github.com/PeiXF/pondux/security/advisories/new) for security vulnerabilities. Remove tokens, emails, private paths and research data from public reports.
+  - type: input
+    id: version
+    attributes:
+      label: Pondux version or commit
+      placeholder: "1.0.3"
+    validations:
+      required: true
+  - type: dropdown
+    id: installation
+    attributes:
+      label: Installation method
+      options:
+        - Codex Marketplace
+        - Standalone Codex Skill
+        - Claude Code Marketplace
+        - Python CLI
+        - Source checkout or another method
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Include the command or prompt and the smallest public or synthetic input that reproduces the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual results
+      description: For valuation or filing problems, include the ticker or CIK, filing accession or URL, as-of date, and affected metric when relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment and relevant logs
+      description: Include the OS, client and Python versions where relevant. Paste only the relevant, redacted output from the failing command or `pondux doctor`.

@@ -1,0 +1,21 @@
+name: Feature request
+description: Suggest a change to the research workflow, data coverage, or tooling.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: English and 简体中文 are welcome.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe your workflow and the limitation you encounter today.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What outcome would help?
+      description: Describe the behavior you want and give an example if you have one.
+    validations:
+      required: true

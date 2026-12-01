@@ -8,11 +8,12 @@ include .agents/plugins/marketplace.json
 include .agents/skills/pondux-local/SKILL.md
 include .claude-plugin/marketplace.json
 include .github/workflows/ci.yml
+include .github/ISSUE_TEMPLATE/*.yml
 include .gitignore
 include AGENTS.md
 include README.zh-CN.md CONTRIBUTING.md CLA.md
 include .github/workflows/cla.yml
-include SECURITY.md THIRD_PARTY_NOTICES.md
+include CHANGELOG.md SECURITY.md THIRD_PARTY_NOTICES.md
 include acceptance/blind_review.py
 include acceptance/real_fixtures.py
 include acceptance/real-fixtures.json

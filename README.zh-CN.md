@@ -149,6 +149,7 @@ pondux monitor-status --format text
 - [Codex 安装说明](docs/codex-installation.md)涵盖 Marketplace 和独立 Skill 安装、更新与卸载。
 - [使用手册](docs/usage.md)涵盖 SEC 同步、Codex 研究、估值和定时监测。
 - [开发指南](docs/development.md)涵盖测试、纯净版发布构建和离线安装。
+- [更新日志](CHANGELOG.md)记录各版本变更。[安全政策](SECURITY.md)提供私密漏洞报告入口。
 
 ## 参与贡献
 

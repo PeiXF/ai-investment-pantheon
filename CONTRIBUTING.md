@@ -1,6 +1,6 @@
 # Contributing to Pondux
 
-Bug reports, questions and suggestions are welcome through GitHub Issues. For a code or documentation change, open a pull request describing the change and how you tested it.
+Use the [issue forms](https://github.com/PeiXF/pondux/issues/new/choose) for bug reports, questions and suggestions. Follow the [security policy](SECURITY.md) to report a vulnerability privately. For a code or documentation change, open a pull request describing the change and how you tested it.
 
 ## Sign the CLA
 
