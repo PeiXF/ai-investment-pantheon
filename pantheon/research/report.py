@@ -6,10 +6,13 @@ import shlex
 from decimal import Decimal
 from urllib.parse import urlsplit
 
+from .. import masters
 from ..edgar.sec import cutoff_argument, cutoff_display
+from ..masters import DEFAULT_MASTER
 from .business_check import render_lines as business_lines
 from .claims import render_claim
 from .draft import DraftValidationError, evidence_ids
+from .evidence import TIER_LABELS, records, tier
 from .text_figures import render_figure
 
 
@@ -83,8 +86,11 @@ def assess(draft, snapshot, mode, *, baseline_id=None, changed_ids=(), verified_
         raise DraftValidationError.at("change.prior", "新披露影响需要对应的旧底稿")
 
     issues = []
+    index = records(snapshot)
     if not thesis:
         issues.append("缺少有据的核心论点")
+    elif all(tier(index[key]) > 1 for key in thesis if key in index):
+        issues.append("核心论点只有公司自行发布的材料支持，需用 SEC 申报核实")
     if not counter:
         issues.append("缺少有据的反证")
     if thesis and counter and judgment["thesis"]["text"].strip() == judgment["counterevidence"]["text"].strip():
@@ -141,59 +147,19 @@ def _citation(identifier, evidence):
     return f"`{_text(identifier)}`"
 
 
+def _tiers(citations, evidence):
+    levels = sorted({tier(evidence[key]) for key in citations if key in evidence})
+    return f"〔{'、'.join(TIER_LABELS[level] for level in levels)}〕" if levels else ""
+
+
 def _cited(text, citations, evidence):
-    return " ".join([_text(text), *(_citation(identifier, evidence) for identifier in dict.fromkeys(citations))])
+    cited = dict.fromkeys(citations)
+    parts = [_text(text), *(_citation(identifier, evidence) for identifier in cited)]
+    return " ".join(filter(None, (*parts, _tiers(cited, evidence))))
 
 
 def _section(lines, heading, *content):
     lines.extend(("", f"## {heading}", "", *content))
-
-
-def _cash_lines(cash, evidence):
-    lines = [_text(cash["status"]), "",
-             "本底稿以报告净利润加折旧摊销，经有据调整后扣除维护投入和增量营运资金。"
-             f" [伯克希尔 1986 年致股东信](<{cash['method_source']}>)"]
-    if bridge := cash.get("historical_cash_bridge"):
-        value = (f"{bridge['start']} 至 {bridge['end']}，历史经营现金流减披露购置支出"
-                 f"为 {Decimal(bridge['value']):,f} USD。")
-        lines.extend(("", _cited(value, [bridge["evidence_id"]], evidence)))
-    lines.append("")
-    labels = {"net_income": "报告净利润", "depreciation": "报告折旧摊销"}
-    for title, basis in (("正常基期", cash["basis"]), ("历史低盈利基期", cash["low_basis"])):
-        for field, label in labels.items():
-            if item := basis and basis.get(field):
-                text = f"{title} {item['start']} 至 {item['end']} {label} {Decimal(item['value']):,f} USD"
-                lines.append("- " + _cited(text, [item["evidence_id"]], evidence))
-        for item in basis["adjustments"] if basis else ():
-            text = f"{title}税后调整 {Decimal(item['signed_adjustment']):+,f} USD。{item['reason']}"
-            lines.append("- " + _cited(text, [item["evidence_id"], *item["citations"]], evidence))
-    if shares := cash["shares"]:
-        share_label = {"weighted_average_diluted": "加权平均稀释股数", "weighted_average_basic": "加权平均基本股数",
-                       "fiscal_year_end_common_shares": "财年末普通股数"}[shares["basis_kind"]]
-        share_period = f"{shares['start']} 至 {shares['end']}" if shares["start"] else shares["end"]
-        label = f"{share_period} {share_label} {Decimal(shares['value']):,f} 股"
-        lines.append("- " + _cited(label, [shares["evidence_id"]], evidence))
-    for key, title in (("maintenance_capex", "维护投入"), ("working_capital", "增量营运资金")):
-        if assumption := cash["assumptions"].get(key):
-            text = (f"正常 {Decimal(assumption['normal']):,f} USD，压力 {Decimal(assumption['low']):,f} USD。"
-                    f"{assumption['rationale']}")
-            lines.append(f"- **{title}假设** {_cited(text, assumption['citations'], evidence)}")
-    if cash["missing"]:
-        return [*lines, "", *(f"- 待核查 {_text(item)}" for item in cash["missing"])]
-    lines.extend(("", "两种情景使用同一股数分母。",
-                  "", "| 情景 | 盈利基期 | 扣减前现金 | 维护投入 | 增量营运资金 | 股东盈余 | 每股 |",
-                  "| --- | --- | ---: | ---: | ---: | ---: | ---: |"))
-    for case in ("normal", "low"):
-        scenario = cash["scenarios"][case]
-        label = "正常假设" if case == "normal" else (
-            "历史低盈利基期" if scenario["basis_kind"] == "historical_low_annual_anchor" else "同一盈利基期的投入压力"
-        )
-        period = f"{scenario['earnings_period_start']} 至 {scenario['earnings_period_end']}"
-        amounts = [f"{Decimal(scenario[key]):,.2f}" for key in ("before_required_reinvestment", "maintenance_capex",
-                                                               "working_capital", "owner_earnings", "per_share")]
-        lines.append("| " + " | ".join([label, period, *amounts]) + " |")
-    lines.extend(("", *(_text(item) for item in cash["limitations"])))
-    return lines
 
 
 def _financial_cell(value, scale=1):
@@ -299,11 +265,14 @@ def _next_commands(document):
     """Commands that continue this memo, so readers need not reconstruct the CLI scope from JSON."""
     settings = document.get("settings", {})
     mode, backend = settings.get("mode") or "full", settings.get("backend")
+    master = settings.get("master", DEFAULT_MASTER)
+    chosen = "" if master == DEFAULT_MASTER else f" --master {shlex.quote(master)}"
     cik = document["cik"]
-    scope = f"{cik} --as-of {cutoff_argument(document['as_of'])} --mode {mode}"
-    later = f'{cik} --as-of "$(date +%F)" --mode {mode}'
-    update = f"pantheon codex-prepare {later} --output prepared/{cik}-{mode}.json"
-    revise = f"pantheon codex-prepare {scope} --revise --output prepared/{cik}-{mode}.json"
+    stem = cik if master == DEFAULT_MASTER else f"{cik}-{master}"
+    scope = f"{cik} --as-of {cutoff_argument(document['as_of'])} --mode {mode}{chosen}"
+    later = f'{cik} --as-of "$(date +%F)" --mode {mode}{chosen}'
+    update = f"pantheon codex-prepare {later} --output prepared/{stem}-{mode}.json"
+    revise = f"pantheon codex-prepare {scope} --revise --output prepared/{stem}-{mode}.json"
     flag = f" --backend {shlex.quote(backend)}" if backend and backend != "codex" else " --codex"
     commands = [("用新披露更新底稿", update), ("同一证据上修订判断", revise),
                 ("查看原始 JSON 与审计数据", f"pantheon show {scope}{flag}")]
@@ -326,6 +295,7 @@ def render(document):
     subject = _text(f"{name}（{ticker}）" if ticker else name)
     settings = document.get("settings", {})
     mode = settings.get("analysis_mode") or settings.get("mode")
+    master = masters.of_document(document)
     quality = document.get("quality") or {"status": "legacy", "issues": []}
     evidence = {
         row["id"]: row for collection in (*SUBSTANTIVE_COLLECTIONS, "filings") for row in snapshot.get(collection, ())
@@ -335,6 +305,7 @@ def render(document):
     details = [f"**研究截至** {_text(cutoff_display(document['as_of']))}",f"**完成度** {QUALITY_LABELS[quality['status']]}"]
     if mode:
         details.insert(1, f"**范围** {_text(MODE_LABELS.get(mode, mode))}")
+    details.insert(1, f"**大师** {_text(master.name if master else settings['master'])}")
     if monitor_job := document.get("monitor_job"):
         details.append(f"**监测待办** #{monitor_job['job_id']}")
     lines.append(" · ".join(details))
@@ -383,8 +354,10 @@ def render(document):
     if figures:
         _section(lines, "原文披露的数字", "以下数字逐字取自所引 SEC 正文。程序核对了摘录和数字，没有与标准化财务数据复算。",
                  "", *figures)
-    if cash := document.get("owner_earnings"):
-        _section(lines, "股东盈余", *_cash_lines(cash, evidence))
+    for section in master.sections if master else ():
+        if result := document.get(section.name):
+            _section(lines, section.title, *section.render(
+                result, cited=lambda text, ids: _cited(text, ids, evidence), escape=_text))
     if capital := document.get("capital_review"):
         _section(lines, "新增投入资本回报", *_incremental_lines(capital["incremental_returns"]))
         _section(lines, "资本配置", *_allocation_lines(capital["capital_allocation"], capital["allocation_sources"]))
@@ -402,6 +375,13 @@ def render(document):
         excerpts = [f"- {_citation(identifier, evidence)}\n\n  > {_text(row['text'])}"
                     for identifier, row in list(cited_passages.items())[:4]]
         _section(lines, "支持判断的原文摘录", *excerpts)
+    if audit := document.get("evidence_audit"):
+        counts = "，".join(f"{TIER_LABELS[int(level)]} {count} 条" for level, count in audit["cited"].items() if count)
+        content = ["一级为 SEC 申报和政府官方数据，二级为公司自行发布的材料，三级为第三方来源。各条结论后的方括号标明所引证据的等级。",
+                   "", f"本底稿引用的证据：{counts or '无'}。"]
+        if audit["without_tier_one"]:
+            content.append(f"缺少一级证据支持的结论：{'、'.join(audit['without_tier_one'])}。")
+        _section(lines, "证据分级", *map(_text, content))
     if gaps := memo.get("next_evidence"):
         _section(lines, "下一步证据", *(f"- {_text(gap)}" for gap in gaps))
     if quality["issues"]:

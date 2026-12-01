@@ -9,8 +9,7 @@ import tarfile
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 
-from build_codex_marketplace import METHODS, PRIVATE_CONTENT, RESOURCE_TYPES
-from build_codex_skill import LICENSE_FILES
+from build_codex_marketplace import LICENSE_FILES, METHODS, PRIVATE_CONTENT, RESOURCE_TYPES
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,12 +41,7 @@ PUBLIC_FILES = (
     "docs/development.md",
     "docs/usage.md",
     "examples/us-large-cap.csv",
-    "buffett/__init__.py",
-    "buffett/__main__.py",
-    "pondux/__init__.py",
-    "pondux/__main__.py",
     "scripts/build_codex_marketplace.py",
-    "scripts/build_codex_skill.py",
     "scripts/build_release.py",
     "scripts/codex_skill_cli.py",
     "scripts/smoke_codex_marketplace.py",
@@ -67,7 +61,6 @@ PRIVATE_PATH = re.compile(rb"\b[A-Z]:[\\/]Users[\\/][^\\/\s]+[\\/]", re.IGNORECA
 CONTACT = re.compile(rb"[\w.+%-]+@([a-z0-9-]+(?:\.[a-z0-9-]+)+)", re.IGNORECASE)
 SEC_DEFAULT_PATHS = {
     Path("pantheon/cli.py"),
-    Path("skills/pantheon/runtime/pantheon/cli.py"),
     Path("plugins/pantheon/skills/pantheon/runtime/pantheon/cli.py"),
 }
 SEC_DEFAULT_LINE = re.compile(
@@ -132,10 +125,9 @@ def read_public_file(root, relative):
 
 
 def generate_distributions(candidate):
-    for name in ("build_codex_skill.py", "build_codex_marketplace.py"):
-        command = [sys.executable, "-B", str(candidate / "scripts" / name)]
-        subprocess.run(command, cwd=candidate, check=True)
-        subprocess.run([*command, "--check"], cwd=candidate, check=True)
+    command = [sys.executable, "-B", str(candidate / "scripts/build_codex_marketplace.py")]
+    subprocess.run(command, cwd=candidate, check=True)
+    subprocess.run([*command, "--check"], cwd=candidate, check=True)
 
 
 def normalize_sdist(source, destination):

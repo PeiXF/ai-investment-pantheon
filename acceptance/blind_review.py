@@ -12,13 +12,43 @@ from datetime import datetime, time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
-CRITERIA = ("business_mechanism", "disconfirming_evidence", "owner_earnings", "action")
+from pantheon import masters  # noqa: E402
+from pantheon.masters import DEFAULT_MASTER  # noqa: E402
+from pantheon.research.evidence import tier  # noqa: E402
+
 CANDIDATE_IDS = ("A", "B")
-CRITICAL_ERRORS = {
-    "wrong_metric", "wrong_period", "wrong_scope", "bad_calculation", "unsupported_owner_earnings",
-    "unsupported_action", "lookahead", "citation_mismatch",
-}
+# Every master is graded on these; each of the master's own draft sections adds a criterion before the action.
+CORE_CRITERIA = {"business_mechanism": "经营机制", "disconfirming_evidence": "最强反证"}
+ACTION_CRITERION = {"action": "研究状态与下一步"}
+CORE_ERRORS = ("wrong_metric", "wrong_period", "wrong_scope", "bad_calculation", "unsupported_action", "lookahead",
+               "citation_mismatch")
+SOURCE_FIELDS = ("accession", "tag", "form", "formula", "unit", "start", "end", "period_end", "value",
+                 "available_at", "ambiguous", "source", "filing_source", "label", "locator", "text", "inputs", "members")
+SOURCE_COLLECTIONS = ("filings", "facts", "calculations", "passages", "segment_facts", "capital_checks")
+
+
+def rubric(master=DEFAULT_MASTER):
+    """Criteria (code to title) and critical-error codes for one master's memos.
+
+    Each section the master adds to the draft becomes a criterion, and claiming it without support becomes the
+    critical error unsupported_<section>.
+    """
+    sections = {section.name: section.title for section in masters.get(master).sections}
+    criteria = {**CORE_CRITERIA, **sections, **ACTION_CRITERION}
+    return criteria, (*CORE_ERRORS, *(f"unsupported_{name}" for name in sections))
+
+
+def pass_mark(count):
+    """At least 1.5 points per criterion on average, e.g. 6 of 8 for four criteria."""
+    return -(-3 * count // 2)
+
+
+CRITERIA = tuple(rubric()[0])
+CRITICAL_ERRORS = set(rubric()[1])
 
 
 def fingerprint(value):
@@ -67,6 +97,8 @@ def validate_manifest(manifest):
         raise ValueError("每个盲评案例必须有两份带私有标签的可读底稿")
     if len({item["version"] for item in candidates}) != 2:
         raise ValueError("两份底稿的私有标签必须不同")
+    if manifest.get("master", DEFAULT_MASTER) not in masters.MASTERS:
+        raise ValueError(f"未知大师：{manifest.get('master')!r}")
 
 
 def blind_pair(manifest, *, seed=None):
@@ -75,6 +107,10 @@ def blind_pair(manifest, *, seed=None):
     generator = random.Random(seed) if seed is not None else random.SystemRandom()
     generator.shuffle(candidates)
     packet = {key: manifest[key] for key in ("case_id", "as_of", "task", "sources")}
+    # Both memos of a pair come from one master, so its rubric is shown to the reviewer without revealing either.
+    master = manifest.get("master", DEFAULT_MASTER)
+    criteria, errors = rubric(master)
+    packet.update(master=master, criteria=criteria, critical_errors=list(errors))
     packet["candidates"] = {label: item["text"].strip() for label, item in zip(CANDIDATE_IDS, candidates)}
     key = {"packet_sha256": fingerprint(packet),
            "versions": {label: item["version"] for label, item in zip(CANDIDATE_IDS, candidates)}}
@@ -98,14 +134,19 @@ def score_pair(packet, grades):
     assessments = grades.get("candidates")
     if not isinstance(assessments, dict) or set(assessments) != set(CANDIDATE_IDS):
         raise ValueError("评分表必须覆盖全部盲评底稿")
+    master = packet.get("master", DEFAULT_MASTER)
+    criteria, allowed_errors = rubric(master)
+    if "criteria" in packet and list(packet["criteria"]) != list(criteria):
+        raise ValueError("盲评包的评分维度与该大师当前的评分标准不一致，请重新生成盲评包")
+    required = pass_mark(len(criteria))
 
     results = {}
     for label, assessment in assessments.items():
         if not isinstance(assessment, dict) or set(assessment) != {"scores", "critical_errors"}:
             raise ValueError(f"{label} 需要各项评分和关键错误清单")
         scores, errors = assessment["scores"], assessment["critical_errors"]
-        if not isinstance(scores, dict) or set(scores) != set(CRITERIA) or not isinstance(errors, list):
-            raise ValueError(f"{label} 未完整评估四个维度")
+        if not isinstance(scores, dict) or set(scores) != set(criteria) or not isinstance(errors, list):
+            raise ValueError(f"{label} 未完整评估 {len(criteria)} 个维度：{'、'.join(criteria)}")
         points = []
         for criterion, rating in scores.items():
             if (not isinstance(rating, dict) or type(rating.get("points")) is not int
@@ -115,14 +156,14 @@ def score_pair(packet, grades):
                           at_least_one=rating["points"] == 2)
             points.append(rating["points"])
         for error in errors:
-            if (not isinstance(error, dict) or error.get("code") not in CRITICAL_ERRORS
+            if (not isinstance(error, dict) or error.get("code") not in allowed_errors
                     or not nonblank(error.get("reason"))):
                 raise ValueError(f"{label} 的关键错误需使用规定代码并给出理由")
             cited_sources(error.get("evidence"), packet["sources"], f"{label} 的关键错误")
         total = sum(points)
-        results[label] = {"total": total, "passed": total >= 6 and min(points) >= 1 and not errors,
+        results[label] = {"total": total, "passed": total >= required and min(points) >= 1 and not errors,
                           "scores": scores, "critical_errors": errors}
-    return {"case_id": packet["case_id"], "packet_sha256": packet_id,
+    return {"case_id": packet["case_id"], "packet_sha256": packet_id, "master": master, "pass_mark": required,
             "reviewer": grades["reviewer"], "candidates": results}
 
 
@@ -136,6 +177,41 @@ def reveal(scored, key):
 
 def marked(text, citations=()):
     return f"{text} [{', '.join(citations)}]" if citations else text
+
+
+def owner_earnings_text(cash):
+    """Checked owner earnings as plain paragraphs with evidence markers."""
+    paragraphs = ["股东盈余计算采用报告净利润加折旧摊销，经有据调整后，扣除维护投入和增量营运资金。"]
+    for basis in (cash["basis"], cash["low_basis"]):
+        if basis:
+            for field, label in (("net_income", "报告净利润"), ("depreciation", "折旧摊销")):
+                if item := basis.get(field):
+                    paragraphs.append(marked(f"{item['start']} 至 {item['end']} {label} {item['value']} USD",
+                                             [item["evidence_id"]]))
+            for item in basis["adjustments"]:
+                paragraphs.append(marked(f"税后调整 {item['signed_adjustment']} USD。{item['reason']}",
+                                         [item["evidence_id"], *item["citations"]]))
+    if item := cash["shares"]:
+        period = f"{item['start']} 至 {item['end']}" if item["start"] else f"截至 {item['end']}"
+        paragraphs.append(marked(f"{period} {item['tag']} {item['value']} 股", [item["evidence_id"]]))
+    if item := cash["historical_cash_bridge"]:
+        paragraphs.append(marked(f"{item['start']} 至 {item['end']} 历史经营现金流减披露购置支出 "
+                                 f"{item['value']} USD", [item["evidence_id"]]))
+    for field, item in cash["assumptions"].items():
+        label = {"maintenance_capex": "维护投入", "working_capital": "增量营运资金"}[field]
+        paragraphs.append(marked(f"{label}正常 {item['normal']} USD，低情景 {item['low']} USD。{item['rationale']}",
+                                 item["citations"]))
+    for label, item in cash["scenarios"].items():
+        paragraphs.append(f"{'正常' if label == 'normal' else '低'}情景 "
+                          f"{item['earnings_period_start']} 至 {item['earnings_period_end']}，"
+                          f"股东盈余 {item['owner_earnings']} USD，每股 {item['per_share']} USD。")
+    if cash["missing"]:
+        paragraphs.append("股东盈余待核对 " + "；".join(cash["missing"]) + "。")
+    return paragraphs
+
+
+# Sections with their own plain rendering; other sections use the master's renderer with plain evidence markers.
+PLAIN_SECTIONS = {"owner_earnings": owner_earnings_text}
 
 
 def analyst_text(document):
@@ -175,63 +251,53 @@ def analyst_text(document):
     for figure in document.get("verified_text_figures", []):
         paragraphs.append(marked(f"{figure['subject']} {figure['value']} {figure['unit']} {figure['scale']}。"
                                  f"原文 {figure['quote']}", [figure["evidence_id"]]))
-    if cash := document.get("owner_earnings"):
-        paragraphs.append("股东盈余计算采用报告净利润加折旧摊销，经有据调整后，扣除维护投入和增量营运资金。")
-        for basis in (cash["basis"], cash["low_basis"]):
-            if basis:
-                for field, label in (("net_income", "报告净利润"), ("depreciation", "折旧摊销")):
-                    if item := basis.get(field):
-                        paragraphs.append(marked(f"{item['start']} 至 {item['end']} {label} {item['value']} USD",
-                                                 [item["evidence_id"]]))
-                for item in basis["adjustments"]:
-                    paragraphs.append(marked(f"税后调整 {item['signed_adjustment']} USD。{item['reason']}",
-                                             [item["evidence_id"], *item["citations"]]))
-        if item := cash["shares"]:
-            period = f"{item['start']} 至 {item['end']}" if item["start"] else f"截至 {item['end']}"
-            paragraphs.append(marked(f"{period} {item['tag']} {item['value']} 股", [item["evidence_id"]]))
-        if item := cash["historical_cash_bridge"]:
-            paragraphs.append(marked(f"{item['start']} 至 {item['end']} 历史经营现金流减披露购置支出 "
-                                     f"{item['value']} USD", [item["evidence_id"]]))
-        for field, item in cash["assumptions"].items():
-            label = {"maintenance_capex": "维护投入", "working_capital": "增量营运资金"}[field]
-            paragraphs.append(marked(f"{label}正常 {item['normal']} USD，低情景 {item['low']} USD。{item['rationale']}",
-                                     item["citations"]))
-        for label, item in cash["scenarios"].items():
-            paragraphs.append(f"{'正常' if label == 'normal' else '低'}情景 "
-                              f"{item['earnings_period_start']} 至 {item['earnings_period_end']}，"
-                              f"股东盈余 {item['owner_earnings']} USD，每股 {item['per_share']} USD。")
-        if cash["missing"]:
-            paragraphs.append("股东盈余待核对 " + "；".join(cash["missing"]) + "。")
+    master = masters.of_document(document)
+    for section in master.sections if master else ():
+        if not (result := document.get(section.name)):
+            continue
+        if section.name in PLAIN_SECTIONS:
+            paragraphs.extend(PLAIN_SECTIONS[section.name](result))
+        else:
+            paragraphs.extend(f"{section.title}：{line}" for line in section.render(result, cited=marked, escape=str))
     paragraphs.extend(memo["next_evidence"])
     return "\n\n".join(paragraphs)
 
 
 def snapshot_sources(evidence):
-    return {row["id"]: {"kind": section, **{key: row[key] for key in (
-        "accession", "tag", "form", "formula", "unit", "start", "end", "period_end", "value",
-        "available_at", "ambiguous", "source", "filing_source", "label", "locator", "text", "inputs", "members",
-    ) if key in row}} for section in ("filings", "facts", "calculations", "passages", "segment_facts")
-        for row in evidence.get(section, [])}
+    """The saved evidence a memo cites, with each record's tier; capital checks keep all their computed details."""
+    sources = {}
+    for section in SOURCE_COLLECTIONS:
+        for row in evidence.get(section, []):
+            fields = ({key: value for key, value in row.items() if key != "id"} if section == "capital_checks"
+                      else {key: row[key] for key in SOURCE_FIELDS if key in row})
+            sources[row["id"]] = {"kind": section, "tier": tier(row), **fields}
+    return sources
 
 
 def archived_pair(database, first_id, second_id):
     """Extract an archival pair with a shared cutoff and source packet from saved research."""
     with closing(sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True)) as connection:
-        rows = connection.execute("SELECT id,cik,mode,as_of,document FROM memo WHERE id IN (?,?) ORDER BY id",
-                                  (first_id, second_id)).fetchall()
-    if len(rows) != 2 or rows[0][1:4] != rows[1][1:4]:
-        raise ValueError("归档对照需要同一发行人、同一模式和完全相同截止时点的两个已存底稿")
-    _, cik, mode, cutoff, _ = rows[0]
+        # Databases from before masters were recorded hold only Buffett's research.
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(memo)")}
+        master_column = "master" if "master" in columns else f"'{DEFAULT_MASTER}'"
+        rows = connection.execute(f"SELECT id,cik,{master_column},mode,as_of,document FROM memo "
+                                  "WHERE id IN (?,?) ORDER BY id", (first_id, second_id)).fetchall()
+    if len(rows) != 2 or rows[0][1:5] != rows[1][1:5]:
+        raise ValueError("归档对照需要同一发行人、同一大师、同一模式和完全相同截止时点的两个已存底稿")
+    _, cik, master, mode, cutoff, _ = rows[0]
+    focus = "".join(f"、{title}" for code, title in rubric(master)[0].items()
+                    if code not in CORE_CRITERIA and code not in ACTION_CRITERION)
     variants, sources = [], {}
-    for memo_id, _, _, _, raw in rows:
+    for memo_id, _, _, _, _, raw in rows:
         document = json.loads(raw)
         variants.append({"version": f"memo-{memo_id}", "text": analyst_text(document)})
         for identifier, item in snapshot_sources(document["evidence"]).items():
             if identifier in sources and sources[identifier] != item:
                 raise ValueError(f"同一证据编号在两份底稿中不一致：{identifier}")
             sources[identifier] = item
-    return {"case_id": f"cik-{cik}-{mode}", "as_of": cutoff, "sources": sources, "candidates": variants,
-            "task": "评估两份历史输出中的经营论点、主要反证、股东盈余及复查条件。两份均以此证据包评分。"}
+    return {"case_id": f"cik-{cik}-{mode}" if master == DEFAULT_MASTER else f"cik-{cik}-{master}-{mode}",
+            "as_of": cutoff, "master": master, "sources": sources, "candidates": variants,
+            "task": f"评估两份历史输出中的经营论点、主要反证{focus}及复查条件。两份均以此证据包评分。"}
 
 
 def main(argv=None):

@@ -13,6 +13,7 @@ from tempfile import NamedTemporaryFile
 from urllib.parse import urlsplit
 
 from ..common import digest
+from ..masters import DEFAULT_MASTER
 from ..edgar.sec import ARCHIVE_PATH, NEW_YORK, cik_number, cutoff_display, cutoff_time, iso_date, sync
 from ..finance.metrics import PredecessorHistory, extract_metrics
 from ..finance.price_priority import assess as assess_price, rules as price_rules, sort_key as price_sort_key
@@ -310,7 +311,7 @@ def write_report(path, report):
             location.unlink(missing_ok=True)
 
 
-def shortlist_review(connection, screen_report, *, backend="codex", limit=5, promotions=None):
+def shortlist_review(connection, screen_report, *, backend="codex", limit=5, promotions=None, master=DEFAULT_MASTER):
     """Read comparable quick screens and check explicit, evidence-backed deep-research choices."""
     if not isinstance(screen_report, dict) or screen_report.get("schema_version") != 1:
         raise ValueError("需提供 screen --output 生成的完整筛查结果")
@@ -324,7 +325,7 @@ def shortlist_review(connection, screen_report, *, backend="codex", limit=5, pro
             raise ValueError("同一证券在快筛候选中重复出现")
         row = {"ticker": ticker, "cik": candidate["cik"], "rank": candidate["rank"],
                "assignment": slot["assignment"], "screen_check": slot.get("check")}
-        prior = latest_memo(connection, (cik_number(candidate["cik"]), "screen", backend), cutoff)
+        prior = latest_memo(connection, (cik_number(candidate["cik"]), "screen", backend), cutoff, master=master)
         if not prior:
             row["stage"] = "awaiting_quick_screen"
         else:
@@ -405,7 +406,7 @@ def shortlist_review(connection, screen_report, *, backend="codex", limit=5, pro
         row.update(stage="promoted", promotion=decision)
         if alternative.get("deep_research_rank", float("inf")) < row["deep_research_rank"]:
             row["higher_priority_alternative"] = alternative["ticker"]
-    return {"as_of": cutoff, "deep_limit": limit, "rows": list(rows.values()),
+    return {"as_of": cutoff, "master": master, "deep_limit": limit, "rows": list(rows.values()),
             "price_rules": price_rules(),
             "deep_research_queue": [row["ticker"] for row in ranked[:limit]],
             "screen_evidence_sha256": screen_report.get("evidence_sha256"),

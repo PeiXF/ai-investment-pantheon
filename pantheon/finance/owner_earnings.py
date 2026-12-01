@@ -379,3 +379,51 @@ def calculate(spec, evidence_by_id):
         raise ValueError("低情景股东盈余不得高于正常情景")
     result["scenarios"] = {"normal": normal, "low": low}
     return result
+
+
+def render_lines(cash, *, cited, escape):
+    """Markdown lines for checked owner earnings; cited(text, ids) links evidence and escape(text) quotes prose."""
+    lines = [escape(cash["status"]), "",
+             "本底稿以报告净利润加折旧摊销，经有据调整后扣除维护投入和增量营运资金。"
+             f" [伯克希尔 1986 年致股东信](<{cash['method_source']}>)"]
+    if bridge := cash.get("historical_cash_bridge"):
+        value = (f"{bridge['start']} 至 {bridge['end']}，历史经营现金流减披露购置支出"
+                 f"为 {Decimal(bridge['value']):,f} USD。")
+        lines.extend(("", cited(value, [bridge["evidence_id"]])))
+    lines.append("")
+    labels = {"net_income": "报告净利润", "depreciation": "报告折旧摊销"}
+    for title, basis in (("正常基期", cash["basis"]), ("历史低盈利基期", cash["low_basis"])):
+        for field, label in labels.items():
+            if item := basis and basis.get(field):
+                text = f"{title} {item['start']} 至 {item['end']} {label} {Decimal(item['value']):,f} USD"
+                lines.append("- " + cited(text, [item["evidence_id"]]))
+        for item in basis["adjustments"] if basis else ():
+            text = f"{title}税后调整 {Decimal(item['signed_adjustment']):+,f} USD。{item['reason']}"
+            lines.append("- " + cited(text, [item["evidence_id"], *item["citations"]]))
+    if shares := cash["shares"]:
+        share_label = {"weighted_average_diluted": "加权平均稀释股数", "weighted_average_basic": "加权平均基本股数",
+                       "fiscal_year_end_common_shares": "财年末普通股数"}[shares["basis_kind"]]
+        share_period = f"{shares['start']} 至 {shares['end']}" if shares["start"] else shares["end"]
+        label = f"{share_period} {share_label} {Decimal(shares['value']):,f} 股"
+        lines.append("- " + cited(label, [shares["evidence_id"]]))
+    for key, title in (("maintenance_capex", "维护投入"), ("working_capital", "增量营运资金")):
+        if assumption := cash["assumptions"].get(key):
+            text = (f"正常 {Decimal(assumption['normal']):,f} USD，压力 {Decimal(assumption['low']):,f} USD。"
+                    f"{assumption['rationale']}")
+            lines.append(f"- **{title}假设** {cited(text, assumption['citations'])}")
+    if cash["missing"]:
+        return [*lines, "", *(f"- 待核查 {escape(item)}" for item in cash["missing"])]
+    lines.extend(("", "两种情景使用同一股数分母。",
+                  "", "| 情景 | 盈利基期 | 扣减前现金 | 维护投入 | 增量营运资金 | 股东盈余 | 每股 |",
+                  "| --- | --- | ---: | ---: | ---: | ---: | ---: |"))
+    for case in ("normal", "low"):
+        scenario = cash["scenarios"][case]
+        label = "正常假设" if case == "normal" else (
+            "历史低盈利基期" if scenario["basis_kind"] == "historical_low_annual_anchor" else "同一盈利基期的投入压力"
+        )
+        period = f"{scenario['earnings_period_start']} 至 {scenario['earnings_period_end']}"
+        amounts = [f"{Decimal(scenario[key]):,.2f}" for key in ("before_required_reinvestment", "maintenance_capex",
+                                                               "working_capital", "owner_earnings", "per_share")]
+        lines.append("| " + " | ".join([label, period, *amounts]) + " |")
+    lines.extend(("", *(escape(item) for item in cash["limitations"])))
+    return lines

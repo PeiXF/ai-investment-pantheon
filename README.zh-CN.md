@@ -4,7 +4,7 @@
 
 AI Investment Pantheon 基于 SEC EDGAR 披露研究美国非金融上市公司。它从企业如何持续创造现金出发，分析护城河和资本配置，在证据支持时复算情景估值，并保留研究底稿与观察名单历史。
 
-项目提供 Python CLI、一个 Codex 研究入口和四个研究 Skill。每位投资大师对应一个主导研究的大师 Skill，护城河、财务质量和估值由各位大师共用的专业 Skill 完成。当前的大师 Skill 借鉴伯克希尔股东信中的企业所有者视角，并已为查理·芒格、菲利普·费雪、本杰明·格雷厄姆、彼得·林奇和霍华德·马克斯预留了位置。
+项目提供 Python CLI、一个 Codex 研究入口和五个研究 Skill。每位投资大师对应一个主导研究的大师 Skill，护城河、财务质量和估值由各位大师共用的专业 Skill 完成。目前有两位大师：一位借鉴伯克希尔股东信中的企业所有者视角，一位依据查理·芒格公开发表的讲演和文字。霍华德·马克斯的位置已经预留。
 
 AI Investment Pantheon 为独立项目，与沃伦·巴菲特、伯克希尔·哈撒韦及项目研究其公开方法的其他投资人均无关联，未获其认可或授权。研究结果仅供参考，投资判断由使用者自行作出。
 
@@ -17,7 +17,7 @@ AI Investment Pantheon 为独立项目，与沃伦·巴菲特、伯克希尔·�
 | 入口 | 用途 |
 | --- | --- |
 | [Codex Marketplace](#codex-marketplace) | 在已登录的 Codex 会话中查证据、撰写和更新底稿 |
-| [Claude Code Marketplace](#claude-code-marketplace) | 使用四个研究 Skill 和内置 Python 工具 |
+| [Claude Code Marketplace](#claude-code-marketplace) | 使用五个研究 Skill 和内置 Python 工具 |
 | [Python CLI](#python-cli) | 独立运行 SEC 同步、筛查、估值复算与本地存储 |
 
 正式安装来源是 GitHub 仓库 `PeiXF/ai-investment-pantheon`。运行 Python 工具需要 Python 3.10 或更新版本。 [GitHub 发布仓库](https://github.com/PeiXF/ai-investment-pantheon)
@@ -57,7 +57,7 @@ pantheon doctor
 pantheon storage
 ```
 
-Python 包名为 `ai-investment-pantheon`，安装后提供 `pantheon` 命令。从 `pondux` 或 `ai-buffett-agent` 升级时，请使用新的虚拟环境，或在原环境先卸载旧包再安装。这些包会安装同名的 `pondux` 和 `buffett` 入口。发布源码或源码快照也支持本地安装。 [开发与本地安装](docs/development.md#本地开发)
+Python 包名为 `ai-investment-pantheon`，安装后提供 `pantheon` 命令。从 `pondux` 或 `ai-buffett-agent` 升级时，请使用新的虚拟环境，或在原环境先卸载旧包。AI Investment Pantheon 不再提供旧的 `pondux` 和 `buffett` 命令，请改用 `pantheon`。发布源码或源码快照也支持本地安装。 [开发与本地安装](docs/development.md#本地开发)
 
 ## 选择 SEC 联系邮箱
 
@@ -108,31 +108,32 @@ claude plugin uninstall pondux@pondux
 claude plugin marketplace remove pondux
 ```
 
-Python CLI 用户卸载 `pondux` 后安装 `ai-investment-pantheon`。`pondux` 命令继续可用，`pantheon storage` 会继续使用 `~/.pondux/`，直到你迁移数据或设置 `PANTHEON_DATA_DIR`。
+Python CLI 用户卸载 `pondux` 后安装 `ai-investment-pantheon`，并把脚本中的 `pondux` 或 `buffett` 改为 `pantheon`。`pantheon storage` 会继续使用 `~/.pondux/`，直到你迁移数据或设置 `PANTHEON_DATA_DIR`。
 
 ### 其他安装方式
 
 - **工作区统一安装。** 由管理员同步 GitHub 来源。要立即同步，在 **Admin → Plugins → Marketplaces** 中选择 AI Investment Pantheon 并点击 **Sync now**。 [工作区同步说明](https://learn.chatgpt.com/docs/enterprise/plugin-management#keep-plugins-up-to-date)
-- **本地 Marketplace 或独立 Codex Skill。** 本地 Marketplace 用户先更新原来的源码目录，再从该来源更新 AI Investment Pantheon。手动安装独立 Skill 的用户用新版的完整 `skills/pantheon/` 目录替换原安装目录，然后新开一个 Codex 聊天。 [本地安装与更新](docs/codex-installation.md#更新和卸载)
+- **本地 Marketplace。** 先更新原来的源码目录，再从该来源更新 AI Investment Pantheon。独立 Codex Skill 已停止提供，曾手动复制到 Skill 目录的用户请删除该副本，改用 Marketplace 安装。 [本地安装与更新](docs/codex-installation.md#更新和卸载)
 
 研究底稿保存在独立数据库中。更新后继续使用原数据目录，可用 `storage` 查看实际路径。 [持久数据与恢复研究](docs/usage.md#持久数据与恢复研究)
 
 ## 在 Codex 中开展研究
 
-在 ChatGPT 桌面应用中用 `@` 或在 Codex CLI 中用 `/skills` 选择 `pantheon`，输入「研究英伟达，先查 SEC 披露」。以后选同一入口并输入「更新上次的英伟达研究」，即可读取原底稿并同步新增披露。推理使用当前登录账号的 Codex 额度，Python 负责 SEC 取证、校验、估值复算和存储。
+在 ChatGPT 桌面应用中用 `@` 或在 Codex CLI 中用 `/skills` 选择 `pantheon`，输入「研究英伟达，先查 SEC 披露」。以后选同一入口并输入「更新上次的英伟达研究」，即可读取原底稿并同步新增披露。推理使用当前登录账号的 Codex 额度，Python 负责 SEC 取证、校验、估值复算和存储。研究默认使用巴菲特的方法。要换成芒格的方法，输入「用芒格的方法研究英伟达」；在命令行中加 `--master munger`，用 `pantheon masters` 查看可选的大师。
 
 | Skill | 角色 | 用途 |
 | --- | --- | --- |
 | `buffett-investing` | 大师：沃伦·巴菲特 | 公司研究、证据核验、筛查和投资底稿 |
+| `munger-investing` | 大师：查理·芒格 | 能力圈与“太难”、反过来想、结合代理声明的激励检验和误判自查 |
 | `business-moat` | 专业 | 竞争优势、持续性和反证 |
 | `financial-forensics` | 专业 | 盈利质量、正常化现金与重大资金义务 |
 | `intrinsic-valuation` | 专业 | 现金流折现、敏感性与安全边际 |
 
-可将材料和草稿保存到本地后续写。先运行 `codex-validate` 检查字段和引证，再运行 `codex-save` 核对证据版本并保存。 [断点续写与预检](docs/usage.md#断点续写与预检)
+可将材料和草稿保存到本地后续写。先运行 `codex-validate` 检查字段和引证，再运行 `codex-save` 核对证据版本并保存。底稿的每条结论都标明所引证据的等级：一级为 SEC 申报和政府官方数据，二级为公司自行发布的材料（如 8-K 附件中的新闻稿），三级为第三方来源。`pantheon audit` 按大师汇总底稿的完成度和证据等级。 [断点续写与预检](docs/usage.md#断点续写与预检)
 
 ## 保存研究结果
 
-新安装默认使用 `~/.pantheon/`，在源码目录直接运行时默认使用项目下的 `.pantheon/`。新目录没有数据时，会继续使用 Pondux 的 `~/.pondux/` 或 AI Buffett 的 `~/.ai-buffett/`。用 `pantheon storage` 查看实际数据位置，或通过 `PANTHEON_DATA_DIR` 和 `--data-dir` 指定持久目录。`pondux`、`buffett` 命令和 `PONDUX_*`、`BUFFETT_*` 环境变量仍可用于旧脚本。 [升级与数据目录优先级](docs/usage.md#持久数据与恢复研究)
+新安装默认使用 `~/.pantheon/`，在源码目录直接运行时默认使用项目下的 `.pantheon/`。新目录没有数据时，会继续使用 Pondux 的 `~/.pondux/` 或 AI Buffett 的 `~/.ai-buffett/`。用 `pantheon storage` 查看实际数据位置，或通过 `PANTHEON_DATA_DIR` 和 `--data-dir` 指定持久目录。`PONDUX_*`、`BUFFETT_*` 环境变量仍可用于已有配置。 [升级与数据目录优先级](docs/usage.md#持久数据与恢复研究)
 
 ## 使用真实数据
 
@@ -160,11 +161,9 @@ pantheon monitor-status --format text
 | 路径 | 内容 |
 | --- | --- |
 | [pantheon/](pantheon/) | 各位大师共用的 Python 运行时：取证、研究、财务、筛查、监测和存储 |
-| [pantheon/skill_resources/masters/](pantheon/skill_resources/masters/) | 每位投资大师一个目录。`buffett/` 存放 `buffett-investing` Skill，`munger/`、`fisher/`、`graham/`、`lynch/`、`marks/` 为预留目录 |
+| [pantheon/skill_resources/masters/](pantheon/skill_resources/masters/) | 每位投资大师一个目录。`buffett/`、`munger/` 分别存放 `buffett-investing` 和 `munger-investing` Skill，`marks/` 为预留目录 |
 | [pantheon/skill_resources/specialists/](pantheon/skill_resources/specialists/) | 各位大师共用的专业 Skill：护城河、财务排查和估值 |
-| [pondux/](pondux/)、[buffett/](buffett/) | 让 `python -m pondux` 和 `python -m buffett` 继续可用的兼容入口 |
 | [examples/](examples/) | 公开的美国大型上市公司示例名单 |
-| [skills/pantheon/](skills/pantheon/) | 可独立安装的 Codex Skill |
 | [plugins/pantheon/](plugins/pantheon/) | Codex 和 Claude Code 共用的插件 |
 | [tests/](tests/) | 离线自动测试与合成样本 |
 | [docs/](docs/) | 使用、开发和打包指南 |
@@ -172,7 +171,7 @@ pantheon monitor-status --format text
 
 ## 文档
 
-- [Codex 安装说明](docs/codex-installation.md)涵盖 Marketplace 和独立 Skill 安装、更新与卸载。
+- [Codex 安装说明](docs/codex-installation.md)涵盖 Marketplace 安装、更新与卸载。
 - [使用手册](docs/usage.md)涵盖 SEC 同步、Codex 研究、估值和定时监测。
 - [开发指南](docs/development.md)涵盖测试、纯净版发布构建和离线安装。
 - [更新日志](CHANGELOG.md)记录各版本变更。[安全政策](SECURITY.md)提供私密漏洞报告入口。

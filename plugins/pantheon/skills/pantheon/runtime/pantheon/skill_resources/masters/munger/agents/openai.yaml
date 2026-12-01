@@ -1,0 +1,4 @@
+interface:
+  display_name: "AI Investment Pantheon · 芒格多元思维研究"
+  short_description: "反过来想、看激励的上市公司研究"
+  default_prompt: "用芒格的方法研究我指定的公司。"

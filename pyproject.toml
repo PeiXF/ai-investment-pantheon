@@ -17,9 +17,6 @@ test = ["pytest==8.4.2"]
 
 [project.scripts]
 pantheon = "pantheon.cli:main"
-# Earlier command names, kept for existing scripts.
-pondux = "pantheon.cli:main"
-buffett = "pantheon.cli:main"
 
 [project.urls]
 Repository = "https://github.com/PeiXF/ai-investment-pantheon"
@@ -28,7 +25,7 @@ Repository = "https://github.com/PeiXF/ai-investment-pantheon"
 include-package-data = false
 
 [tool.setuptools.packages.find]
-include = ["pantheon", "pantheon.*", "pondux", "buffett"]
+include = ["pantheon", "pantheon.*"]
 namespaces = false
 
 [tool.setuptools.package-data]

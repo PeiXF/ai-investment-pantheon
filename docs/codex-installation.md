@@ -2,7 +2,7 @@
 
 [English](../README.md#codex-marketplace)
 
-AI Investment Pantheon 的 Marketplace 与插件名称均为 `pantheon`，安装标识为 `pantheon@pantheon`。插件包含 `pantheon` 研究入口以及 `buffett-investing`、`business-moat`、`financial-forensics`、`intrinsic-valuation` 四个 Skill。发布源码包含安装文件。安装后使用自己的 Codex 账号开展研究。
+AI Investment Pantheon 的 Marketplace 与插件名称均为 `pantheon`，安装标识为 `pantheon@pantheon`。插件包含 `pantheon` 研究入口以及 `buffett-investing`、`munger-investing`、`business-moat`、`financial-forensics`、`intrinsic-valuation` 五个 Skill。发布源码包含安装文件。安装后使用自己的 Codex 账号开展研究。
 
 ## Codex CLI
 
@@ -32,18 +32,9 @@ codex plugin add pantheon@pantheon
 
 在 ChatGPT 桌面应用中切到 Codex。如果客户端提供 **Add Marketplace**，输入 `https://github.com/PeiXF/ai-investment-pantheon` 和分支或 Git ref，再选择 **AI Investment Pantheon** 安装。使用本地发布源码时，打开本地源码根目录并重启应用，再从侧栏 **Plugins** 安装。Marketplace 的可用来源由工作区设置决定。 [官方本地插件文档](https://developers.openai.com/plugins/build/plugins#install-a-local-plugin-manually)
 
-## 独立 Skill 安装
-
-只安装 Codex 研究入口时，从发布源码根目录将完整的 [`skills/pantheon/`](../skills/pantheon/) 复制到个人 Skill 目录，然后在新会话的 Skill 选择器中选择 `pantheon`。 [Codex Skill 目录说明](https://learn.chatgpt.com/docs/build-skills)
-
-```sh
-mkdir -p "$HOME/.agents/skills"
-cp -R skills/pantheon "$HOME/.agents/skills/"
-```
-
 ## 首次使用
 
-新开一个 Codex 会话。在桌面输入 `@` 打开选择器，在 CLI 输入 `/skills` 或 `$`。选择 **AI Investment Pantheon** 插件的 `pantheon` 研究入口后，可输入「研究英伟达，先查 SEC 披露并说明最重要的反证」。也可以从同一插件选择四个研究 Skill。 [技能选择器说明](https://learn.chatgpt.com/docs/skills-and-plugins)
+新开一个 Codex 会话。在桌面输入 `@` 打开选择器，在 CLI 输入 `/skills` 或 `$`。选择 **AI Investment Pantheon** 插件的 `pantheon` 研究入口后，可输入「研究英伟达，先查 SEC 披露并说明最重要的反证」。要用芒格的方法，输入「用芒格的方法研究英伟达」。也可以从同一插件选择五个研究 Skill。 [技能选择器说明](https://learn.chatgpt.com/docs/skills-and-plugins)
 
 首次请求真实 SEC 数据时，可直接使用 AI Investment Pantheon 的内置 SEC 联系方式。想看看别的公司也可以要求检查美国大型上市公司名单。以后可以选择同一研究入口并输入「更新上次的英伟达研究」。登录的 Codex 会话使用当前账户额度研究，Python 负责 SEC 证据、估值复算、底稿校验和保存。
 
@@ -60,7 +51,7 @@ codex plugin marketplace upgrade pantheon
 codex plugin add pantheon@pantheon
 ```
 
-**从旧插件升级。** 原 `pondux@pondux` 和更早的 `ai-buffett@ai-buffett` 与 AI Investment Pantheon 使用不同的安装标识。按本页命令注册 `pantheon` 并安装，然后可移除旧插件和旧 Marketplace。先运行 `storage` 确认底稿所在的目录。既有研究库由持久存储配置管理，切换插件时继续使用原数据目录即可。
+**从旧插件升级。** 原 `pondux@pondux` 和更早的 `ai-buffett@ai-buffett` 与 AI Investment Pantheon 使用不同的安装标识。按本页命令注册 `pantheon` 并安装，然后可移除旧插件和旧 Marketplace。先运行 `storage` 确认底稿所在的目录。既有研究库由持久存储配置管理，切换插件时继续使用原数据目录即可。独立 Skill 已停止提供，曾手动复制到 `~/.agents/skills/` 的旧版 Skill 可直接删除。
 
 **卸载。** 桌面应用可在 **Plugins** 的插件详情中选择 **Uninstall plugin**。使用 CLI 可先卸载插件，再移除已注册的 Marketplace。研究库单独存放于数据目录。 [官方插件管理说明](https://learn.chatgpt.com/docs/plugins#remove-a-plugin)
 
@@ -71,13 +62,11 @@ codex plugin marketplace remove pantheon
 
 ## 从本地源码验证
 
-要生成和核对独立 Skill 与 Marketplace 安装包，从项目根目录运行以下命令。
+要生成和核对 Marketplace 安装包，从项目根目录运行以下命令。
 
 ```sh
-python3 scripts/build_codex_skill.py
-python3 scripts/build_codex_skill.py --check
-python3 -I -B skills/pantheon/scripts/pantheon_cli.py doctor
 python3 scripts/build_codex_marketplace.py
+python3 -I -B plugins/pantheon/skills/pantheon/scripts/pantheon_cli.py doctor
 python3 scripts/build_codex_marketplace.py --check
 python3 scripts/smoke_codex_marketplace.py
 ```

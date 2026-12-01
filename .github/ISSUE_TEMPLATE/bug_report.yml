@@ -19,7 +19,6 @@ body:
       label: Installation method
       options:
         - Codex Marketplace
-        - Standalone Codex Skill
         - Claude Code Marketplace
         - Python CLI
         - Source checkout or another method

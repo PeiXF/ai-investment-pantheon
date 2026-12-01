@@ -4,7 +4,7 @@ English · [简体中文](README.zh-CN.md)
 
 AI Investment Pantheon researches US-listed non-financial companies using SEC EDGAR disclosures. It examines how a business generates cash, evaluates competitive advantages and capital allocation, calculates scenario valuations when the evidence supports them, and keeps local research memo and watchlist history.
 
-The project includes a Python CLI, a Codex research entry, and four research skills. Each great investor is represented by a master skill that leads the research, and shared specialist skills handle moats, financial quality, and valuation. The current master follows the business-owner perspective in Berkshire Hathaway shareholder letters. Places are reserved for future masters modeled on Charlie Munger, Philip Fisher, Benjamin Graham, Peter Lynch, and Howard Marks.
+The project includes a Python CLI, a Codex research entry, and five research skills. Each great investor is represented by a master skill that leads the research, and shared specialist skills handle moats, financial quality, and valuation. Two masters are available: one follows the business-owner perspective in Berkshire Hathaway shareholder letters, and the other follows Charlie Munger’s published talks and writings. A place is reserved for a future master modeled on Howard Marks.
 
 AI Investment Pantheon is independent of Warren Buffett, Berkshire Hathaway, and the other investors whose published methods it studies, and has no affiliation with or endorsement from any of them. Research outputs are for informational use. Users are responsible for their investment decisions.
 
@@ -17,7 +17,7 @@ If you already have AI Investment Pantheon, see [Update to the latest version](#
 | Install in | Use it for |
 | --- | --- |
 | [Codex Marketplace](#codex-marketplace) | Check evidence, write memos, and update research in a signed-in Codex session |
-| [Claude Code Marketplace](#claude-code-marketplace) | Use the four research skills and bundled Python tools |
+| [Claude Code Marketplace](#claude-code-marketplace) | Use the five research skills and bundled Python tools |
 | [Python CLI](#python-cli) | Run SEC synchronization, screening, valuation, and storage independently |
 
 The release source is the `PeiXF/ai-investment-pantheon` GitHub repository. The Python tools require Python 3.10 or later. [GitHub release repository](https://github.com/PeiXF/ai-investment-pantheon)
@@ -57,7 +57,7 @@ pantheon doctor
 pantheon storage
 ```
 
-The Python package is named `ai-investment-pantheon` and installs the `pantheon` command. When upgrading from `pondux` or `ai-buffett-agent`, use a fresh virtual environment or uninstall the old package before installing in the same environment. These packages install the same `pondux` and `buffett` commands. You can also install from the released source or a source snapshot. [Development and local installation](docs/development.md#本地开发)
+The Python package is named `ai-investment-pantheon` and installs the `pantheon` command. When upgrading from `pondux` or `ai-buffett-agent`, use a fresh virtual environment or uninstall the old package first. The old `pondux` and `buffett` commands are not part of AI Investment Pantheon; use `pantheon` instead. You can also install from the released source or a source snapshot. [Development and local installation](docs/development.md#本地开发)
 
 ## Choose your SEC contact
 
@@ -108,31 +108,32 @@ claude plugin uninstall pondux@pondux
 claude plugin marketplace remove pondux
 ```
 
-For the Python CLI, uninstall `pondux` and install `ai-investment-pantheon`. The `pondux` command keeps working, and `pantheon storage` continues to use `~/.pondux/` until you move the data or set `PANTHEON_DATA_DIR`.
+For the Python CLI, uninstall `pondux`, install `ai-investment-pantheon`, and replace `pondux` or `buffett` with `pantheon` in your scripts. `pantheon storage` continues to use `~/.pondux/` until you move the data or set `PANTHEON_DATA_DIR`.
 
 ### Other installation methods
 
 - **Workspace-managed installation.** Your workspace admin syncs the GitHub source. To sync immediately, the admin can select AI Investment Pantheon under **Admin → Plugins → Marketplaces** and choose **Sync now**. [Workspace sync instructions](https://learn.chatgpt.com/docs/enterprise/plugin-management#keep-plugins-up-to-date)
-- **Local marketplace or standalone Codex Skill.** For a local marketplace, update the original source directory, then update AI Investment Pantheon from that source. For a manually installed Skill, replace the installed directory with the complete new `skills/pantheon/` directory and start a new Codex chat. [Local installation and updates](docs/codex-installation.md#更新和卸载)
+- **Local marketplace.** Update the original source directory, then update AI Investment Pantheon from that source. The standalone Codex Skill is no longer provided. If you copied it into your skills folder, delete that copy and install from a marketplace instead. [Local installation and updates](docs/codex-installation.md#更新和卸载)
 
 Research memos are stored in a separate database. Keep using the same data directory after an update. Run `storage` to find its location. [Persistent data and research recovery](docs/usage.md#持久数据与恢复研究)
 
 ## Run a research session in Codex
 
-Use `@` in the ChatGPT desktop app or `/skills` in the Codex CLI to select `pantheon`, then ask “Research NVIDIA using SEC filings.” To reuse a memo and sync new disclosures, select the same entry and ask “Update my last NVIDIA memo.” The signed-in Codex session uses your account allowance. Python fetches SEC evidence, validates data, recalculates valuations, and saves the memo.
+Use `@` in the ChatGPT desktop app or `/skills` in the Codex CLI to select `pantheon`, then ask “Research NVIDIA using SEC filings.” To reuse a memo and sync new disclosures, select the same entry and ask “Update my last NVIDIA memo.” The signed-in Codex session uses your account allowance. Python fetches SEC evidence, validates data, recalculates valuations, and saves the memo. Research follows Buffett’s method by default. To use Charlie Munger’s, ask “Research NVIDIA the way Charlie Munger would.” On the command line, add `--master munger`, and run `pantheon masters` to list the available masters.
 
 | Skill | Role | Purpose |
 | --- | --- | --- |
 | `buffett-investing` | Master: Warren Buffett | Company research, evidence checks, screening, and investment memos |
+| `munger-investing` | Master: Charlie Munger | Circle of competence and the “too hard” pile, inversion, incentives read from proxy statements, and misjudgment checks |
 | `business-moat` | Specialist | Competitive advantages, durability, and evidence against the thesis |
 | `financial-forensics` | Specialist | Earnings quality, normalized cash, and material obligations |
 | `intrinsic-valuation` | Specialist | Discounted cash flow, sensitivity, and margin of safety |
 
-You can save prepared materials and drafts to resume later. Run `codex-validate` to check fields and citations, then `codex-save` to check the evidence version and save. [Resuming and validating research](docs/usage.md#断点续写与预检)
+You can save prepared materials and drafts to resume later. Run `codex-validate` to check fields and citations, then `codex-save` to check the evidence version and save. Each conclusion in a memo shows the tier of the evidence it cites: tier 1 for SEC filings and official government data, tier 2 for material the company publishes itself, such as 8-K press releases, and tier 3 for third-party sources. Run `pantheon audit` to summarize memo quality and evidence tiers by master. [Resuming and validating research](docs/usage.md#断点续写与预检)
 
 ## Research storage
 
-New installations default to `~/.pantheon/`. Direct runs from the source tree default to `.pantheon/` in that tree. Data saved by Pondux in `~/.pondux/` or by AI Buffett in `~/.ai-buffett/` is still used when the new directory has none. Run `pantheon storage` to see the active path, or use `PANTHEON_DATA_DIR` or `--data-dir` to select a persistent directory. The `pondux` and `buffett` commands, and the `PONDUX_*` and `BUFFETT_*` variables, remain available for existing scripts. [Upgrading and data directory precedence](docs/usage.md#持久数据与恢复研究)
+New installations default to `~/.pantheon/`. Direct runs from the source tree default to `.pantheon/` in that tree. Data saved by Pondux in `~/.pondux/` or by AI Buffett in `~/.ai-buffett/` is still used when the new directory has none. Run `pantheon storage` to see the active path, or use `PANTHEON_DATA_DIR` or `--data-dir` to select a persistent directory. The `PONDUX_*` and `BUFFETT_*` variables remain available for existing configurations. [Upgrading and data directory precedence](docs/usage.md#持久数据与恢复研究)
 
 ## Work with live data
 
@@ -160,11 +161,9 @@ pantheon monitor-status --format text
 | Path | Contents |
 | --- | --- |
 | [pantheon/](pantheon/) | Python runtime shared by every master: evidence, research, financial analysis, screening, monitoring, and storage |
-| [pantheon/skill_resources/masters/](pantheon/skill_resources/masters/) | One directory per investment master. `buffett/` holds the `buffett-investing` skill; `munger/`, `fisher/`, `graham/`, `lynch/`, and `marks/` are reserved |
+| [pantheon/skill_resources/masters/](pantheon/skill_resources/masters/) | One directory per investment master. `buffett/` and `munger/` hold the `buffett-investing` and `munger-investing` skills; `marks/` is reserved |
 | [pantheon/skill_resources/specialists/](pantheon/skill_resources/specialists/) | Specialist skills every master can call: moats, financial forensics, and valuation |
-| [pondux/](pondux/), [buffett/](buffett/) | Aliases that keep `python -m pondux` and `python -m buffett` working |
 | [examples/](examples/) | Public sample list of large US-listed companies |
-| [skills/pantheon/](skills/pantheon/) | Standalone Codex skill |
 | [plugins/pantheon/](plugins/pantheon/) | Shared Codex and Claude Code plugin |
 | [tests/](tests/) | Offline tests and synthetic fixtures |
 | [docs/](docs/) | Usage, development, and packaging guides |
@@ -172,7 +171,7 @@ pantheon monitor-status --format text
 
 ## Documentation
 
-- [Codex installation guide](docs/codex-installation.md) covers Marketplace and standalone skill installation, updates, and removal.
+- [Codex installation guide](docs/codex-installation.md) covers Marketplace installation, updates, and removal.
 - [Usage guide](docs/usage.md) covers SEC synchronization, Codex research, valuation, and monitoring.
 - [Development guide](docs/development.md) covers tests, clean release builds, and offline installation.
 - [Changelog](CHANGELOG.md) covers version history. See the [security policy](SECURITY.md) for private vulnerability reporting.

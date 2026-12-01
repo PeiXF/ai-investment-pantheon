@@ -9,7 +9,8 @@ from urllib.parse import parse_qs, quote, urljoin, urlsplit
 from ..common import canonical, digest, now
 from .dimensions import fetch_instances
 from .facts import ANNUAL_FORMS, QUARTERLY_FORMS, filings_at, later_period, latest_period_filings
-from .sec import ACCESSION, ARCHIVE_PATH, EARNINGS_FORMS, EVENT_ITEMS, PERIODIC_FORMS, cik_number, is_earnings_announcement
+from .sec import (ACCESSION, ARCHIVE_PATH, EARNINGS_FORMS, EVENT_ITEMS, PERIODIC_FORMS, PROXY_FORMS, cik_number,
+                  is_earnings_announcement)
 
 
 FILING_TEXT_SCHEMA = """
@@ -95,6 +96,40 @@ PROFILE_TERMS = {
 FOCUS_TOPICS = ("concentration", "segments", "backlog", "compensation")
 # text_figures rejects table rows, so these topics take running text whenever any matches.
 PROSE_TOPICS = {"concentration", "backlog"}
+# Proxy statements have their own headings. Top-level ones are listed so a section ends where the next begins.
+PROXY_SECTION = re.compile(
+    r"^(?:Compensation Discussion and Analysis\b|Executive Compensation\b|Summary Compensation Table\b"
+    r"|Grants of Plan.Based Awards\b|Outstanding Equity Awards\b|Option Exercises\b|Pension Benefits\b"
+    r"|Nonqualified Deferred Compensation\b|Potential Payments\b|(?:CEO )?Pay Ratio\b|Pay.Versus.Performance\b"
+    r"|Director Compensation\b|Compensation Committee\b|Certain Relationships\b|Related (?:Person|Party)\b"
+    r"|Transactions with Related\b|Security Ownership\b|Stock Ownership\b|Beneficial Ownership\b"
+    r"|Corporate Governance\b|Board of Directors\b|Executive Officers\b|Audit Committee\b|Proposal\b"
+    r"|Questions and Answers\b|General Information\b|Other Matters\b)",
+    re.IGNORECASE,
+)
+PROXY_PAY = re.compile(
+    r"^(?:Compensation Discussion and Analysis|Executive Compensation|Summary Compensation|Grants of Plan"
+    r"|Outstanding Equity|Pay.Versus.Performance|Potential Payments|(?:CEO )?Pay Ratio|Compensation Committee)",
+    re.IGNORECASE,
+)
+PROXY_RELATED = re.compile(r"^(?:Certain Relationships|Related (?:Person|Party)|Transactions with Related)",
+                           re.IGNORECASE)
+# One passage per topic: how pay is earned, what it rewards over time, and who else benefits from the company.
+PROXY_TOPICS = (
+    ("metrics", PROXY_PAY, ("performance metric", "performance measure", "performance goal", "performance criteria",
+                            "weighting", "weighted", "payout", "threshold", "achievement", "earned")),
+    ("long_term", PROXY_PAY, ("long-term incentive", "performance share", "performance stock unit",
+                              "performance-based restricted", "restricted stock unit", "stock option", "vesting",
+                              "total shareholder return", "relative tsr", "return on invested capital",
+                              "free cash flow")),
+    ("annual", PROXY_PAY, ("annual incentive", "annual bonus", "short-term incentive", "annual cash incentive",
+                           "bonus plan", "management incentive")),
+    ("alignment", PROXY_PAY, ("stock ownership guideline", "ownership guideline", "ownership requirement", "clawback",
+                              "hedging", "pledging", "say-on-pay", "pay for performance", "pay-for-performance",
+                              "compensation philosophy", "peer group")),
+    ("related", PROXY_RELATED, ("related person transaction", "related party transaction", "related person",
+                                "related party", "family member", "immediate family")),
+)
 ANNUAL_BUSINESS = re.compile(r"^(?:item\s+1\b|business overview\b)", re.IGNORECASE)
 ANNUAL_RISK = re.compile(r"^(?:item\s+1a\b|risk factors\b)", re.IGNORECASE)
 ANNUAL_TOPICS = (
@@ -183,8 +218,9 @@ def indexed_documents(raw, directory, form, with_exhibit):
 
 
 class FilingHTML(HTMLParser):
-    def __init__(self):
+    def __init__(self, sections=SECTION):
         super().__init__()
+        self.sections = sections
         self.blocks = []
         self.fragments = []
         self.skip = []
@@ -195,7 +231,7 @@ class FilingHTML(HTMLParser):
     def flush(self):
         text = cleaned("".join(self.fragments)).strip(" |")
         self.fragments.clear()
-        if text and len(text) <= 180 and SECTION.match(text):
+        if text and len(text) <= 180 and self.sections.match(text):
             self.section = text
         if text:
             self.blocks.append((self.anchor, self.section, text))
@@ -251,7 +287,7 @@ def split_point(text, limit=MAX_BLOCK_LENGTH):
     return max(window.rfind(" "), floor)
 
 
-def blocks_from(raw, path):
+def blocks_from(raw, path, *, proxy=False):
     decoded_text = decoded(raw)
     if any(marker in decoded_text[:8192].casefold() for marker in (
         "request originates from an undeclared automated tool", "request rate threshold exceeded",
@@ -260,7 +296,7 @@ def blocks_from(raw, path):
     if path.lower().endswith(".txt"):
         blocks = [("", "", text) for text in map(cleaned, decoded_text.splitlines()) if text]
     else:
-        parser = FilingHTML()
+        parser = FilingHTML(PROXY_SECTION if proxy else SECTION)
         parser.feed(decoded_text)
         parser.close()
         parser.flush()
@@ -283,8 +319,9 @@ def blocks_from(raw, path):
             part += 1
     if len(result) > MAX_CACHED_BLOCKS:
         keep = set(range(24))
-        per_topic = (MAX_CACHED_BLOCKS - len(keep)) // len(TERMS)
-        for terms in TERMS.values():
+        topics = [terms for _, _, terms in PROXY_TOPICS] if proxy else list(TERMS.values())
+        per_topic = (MAX_CACHED_BLOCKS - len(keep)) // len(topics)
+        for terms in topics:
             ranked = sorted(range(24, len(result)), key=lambda i: -match_score(result[i], terms))
             keep.update(ranked[:per_topic])
         result = [row for index, row in enumerate(result) if index in keep]
@@ -303,6 +340,29 @@ def topic_blocks(blocks, topic):
     if topic in PROSE_TOPICS:
         candidates = [block for block in candidates if " | " not in block["text"]] or candidates
     return sorted(candidates, key=lambda block: -match_score(block, terms))[:TOPIC_PASSAGES]
+
+
+def proxy_blocks(blocks):
+    """The best passage per proxy topic, preferring running text inside the matching proxy section."""
+    chosen = {}
+    for _, section, terms in PROXY_TOPICS:
+        def score(block, section=section, terms=terms):
+            base = match_score(block, terms)
+            return base + 3 * bool(section.match(block["section"])) if base else 0
+
+        # A heading line becomes its own section, so it is skipped in favor of the text below it.
+        candidates = [block for block in blocks if block["locator"] not in chosen and block["text"] != block["section"]
+                      and score(block)]
+        prose = [block for block in candidates if " | " not in block["text"]] or candidates
+        if prose:
+            best = max(prose, key=lambda block: (score(block), len(block["text"])))
+            chosen[best["locator"]] = best
+    return list(chosen.values())
+
+
+def latest_proxy(filings):
+    """The newest definitive proxy statement visible at the cutoff."""
+    return next((row for row in filings if row["form"] in PROXY_FORMS), None)
 
 
 def annual_business_blocks(blocks):
@@ -426,7 +486,7 @@ def _load_documents(client, cik, filing, cached):
             continue
         try:
             raw = client.get_archive(path)
-            blocks = blocks_from(raw, path)
+            blocks = blocks_from(raw, path, proxy=filing["form"] in PROXY_FORMS)
             if not blocks:
                 raise ValueError("原文没有可提取的正文")
         except (OSError, ValueError) as error:
@@ -464,11 +524,12 @@ def _cache_documents(connection, client, cik, filing, refresh):
     return documents, failures
 
 
-def fetch_filing_text(connection, client, cik, as_of, mode, *, accessions=(), refresh=False):
+def fetch_filing_text(connection, client, cik, as_of, mode, *, accessions=(), refresh=False, extras=()):
     """Fetch selected official documents outside the database transaction, then cache successes.
 
     With refresh, cached documents are downloaded and parsed again; a document that fails to load keeps its
-    earlier cached version.
+    earlier cached version. Extras name further evidence a master asks for: "proxy" adds the newest definitive
+    proxy statement.
     """
     cik = cik_number(cik)
     company = connection.execute("SELECT dataset FROM company WHERE cik = ?", (cik,)).fetchone()
@@ -498,9 +559,16 @@ def fetch_filing_text(connection, client, cik, as_of, mode, *, accessions=(), re
             documents_by_filing[filing["accession"]] = documents
         # A proven Part III-only amendment makes room for the preceding amendment of the same period, if one exists.
         scopes = annual_amendment_scopes(connection, cik, filings)
+    additional = []
+    if "proxy" in extras and (proxy := latest_proxy(filings)) and proxy["accession"] not in documents_by_filing:
+        documents, failures = _cache_documents(connection, client, cik, proxy, refresh)
+        unavailable.extend(failures)
+        documents_by_filing[proxy["accession"]] = documents
+        additional.append(proxy)
     sources = [{"accession": filing["accession"], "role": role, "source": document["source"],
                 "parser_version": document.get("parser_version", 1)}
-               for filing in selected for role, document in sorted(documents_by_filing[filing["accession"]].items())]
+               for filing in (*selected, *additional)
+               for role, document in sorted(documents_by_filing[filing["accession"]].items())]
     result = {"cik": cik, "sources": sources, "unavailable": unavailable}
     if scopes:
         result["annual_amendments"] = scopes
@@ -514,7 +582,7 @@ def _excerpt(filing, role, document, block):
     source = document["source"] + ("#" + quote(block["anchor"], safe="") if block["anchor"] else "")
     locator = " · ".join(filter(None, (block["section"], block["locator"])))
     label = "业绩附件" if role == "exhibit" and is_earnings_announcement(filing) else (
-        "申报附件" if role == "exhibit" else "申报原文"
+        "申报附件" if role == "exhibit" else "代理声明" if filing["form"] in PROXY_FORMS else "申报原文"
     )
     return {
         "id": "T-" + digest([source, locator, block["text"]])[:20],
@@ -522,6 +590,8 @@ def _excerpt(filing, role, document, block):
         "document_sha256": document.get("sha256"),
         "form": filing["form"], "available_at": filing["available_at"], "filed": filing.get("filed"),
         "period_end": filing.get("period_end"), "label": label, "locator": locator, "text": block["text"],
+        # Exhibits are material the company publishes itself; the filing's own documents are tier 1.
+        "tier": 2 if role == "exhibit" else 1,
     }
 
 
@@ -530,12 +600,12 @@ def excerpt_bytes(excerpt):
     return len(canonical(excerpt).encode()) + 1
 
 
-def cached_excerpts(connection, cik, filings, mode, *, accessions=(), max_bytes=None):
+def cached_excerpts(connection, cik, filings, mode, *, accessions=(), max_bytes=None, extras=()):
     """Select different document passages by research mode from point-in-time visible filings.
 
     Passages are taken in priority order (each document's leading passage, annual business and risk
-    disclosures, focus topics in periodic reports, then further topic matches) until the mode's count or
-    the byte budget is reached.
+    disclosures, proxy pay and related-person passages when the extras ask for them, focus topics in periodic
+    reports, then further topic matches) until the mode's count or the byte budget is reached.
     """
     groups, focused = [], []
     annual_business = []
@@ -568,6 +638,11 @@ def cached_excerpts(connection, cik, filings, mode, *, accessions=(), max_bytes=
             groups.append([_excerpt(filing, role, document, block) for block in
                            (list(ranked.values()) or document["blocks"][:1])])
             focused.append({topic: _excerpt(filing, role, document, block) for topic, block in focus.items()})
+    proxy = []
+    if "proxy" in extras and (filing := latest_proxy(filings)) and (cached := _cache_row(connection, cik,
+                                                                                         filing["accession"])):
+        if document := json.loads(cached["documents"]).get("primary"):
+            proxy = [_excerpt(filing, "primary", document, block) for block in proxy_blocks(document["blocks"])]
     result = {}
     limit = PROFILE_LIMITS[mode][1]
     # Keep each document's leading passage before reserving space for annual business and risk disclosures.
@@ -577,7 +652,7 @@ def cached_excerpts(connection, cik, filings, mode, *, accessions=(), max_bytes=
     further = [group[index] for index in range(1, max(map(len, groups), default=0))
                for group in groups if index < len(group)]
     used = 0
-    for excerpt in (*leading, *(annual_business or ()), *focus, *further):
+    for excerpt in (*leading, *(annual_business or ()), *proxy, *focus, *further):
         if excerpt["id"] in result:
             continue
         size = excerpt_bytes(excerpt)

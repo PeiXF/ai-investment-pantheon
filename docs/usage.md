@@ -4,7 +4,7 @@
 
 新安装默认在 `~/.pantheon/` 保存数据。在源码目录直接运行时默认使用项目下的 `.pantheon/`。默认路径会同时考虑 Pondux 的 `~/.pondux/` 或 `.pondux/`，以及更早的 AI Buffett 的 `~/.ai-buffett/` 或 `.buffett/`，依次优先使用已有研究数据库、SEC 联系文件、观察名单或目录的位置。几处条件相同时，按 AI Investment Pantheon、Pondux、AI Buffett 的顺序选用。用 `pantheon storage` 查看实际位置。
 
-指定数据目录时，按 `--data-dir`、`PANTHEON_DATA_DIR`、`PONDUX_DATA_DIR`、`BUFFETT_DATA_DIR` 的顺序选用。`--db` 只覆盖 SQLite 文件路径。旧脚本仍可使用 `pondux`、`buffett`、`python -m pondux` 和 `python -m buffett`。
+指定数据目录时，按 `--data-dir`、`PANTHEON_DATA_DIR`、`PONDUX_DATA_DIR`、`BUFFETT_DATA_DIR` 的顺序选用。`--db` 只覆盖 SQLite 文件路径。旧的 `pondux`、`buffett` 命令已移除，旧脚本需改用 `pantheon`。
 
 | 文件 | 内容 |
 | --- | --- |
@@ -90,11 +90,13 @@ pantheon codex-page prepared/320193-financial.json --page 1
 pantheon show 320193 --as-of 2025-01-31 --mode financial --format markdown
 ```
 
+- 研究默认由巴菲特主导。`pantheon masters` 列出已登记的大师、对应 Skill 和支持的模式。要换一位大师，在 `codex-prepare`、`codex-validate`、`codex-save` 和 `show` 中加 `--master <键名>`，例如用 `--master munger` 按芒格的方法研究，底稿另需反向检验和激励检验两个字段，`financial` 和 `full` 模式还会采集并引用最近一份代理声明（DEF 14A）中关于薪酬考核与关联交易的段落，可先用 `filing-text --master munger` 预取；用 `--output` 写出的材料会记住大师，`--prepared` 续写时无需再指定。每位大师的底稿各自成链，同一公司不同大师的研究互不作为基线。`memos` 列出每份底稿所属的大师，`watch`、`screen-review` 和 `monitor` 也可用 `--master` 对照或登记该大师的研究。
 - `screen` 侧重业务和近期结果，`moat` 侧重竞争与客户，`financial` 侧重现金流、义务和资本配置，`full` 综合覆盖。各模式按优先级最多装入 16、24、24、36 段，材料上限为 300 kB。配置 SEC 联系信息后，准备时可补取已入库申报正文。用 `--cached-only` 仅用已有缓存，用 `--filing <申报号>` 优先读取指定的已入库申报，用 `filing-text --refresh` 更新正文缓存。
 - 选档按经济期间区分年报和更新的季报。同一期间的年报修订若明确只补 Part III，业务证据以原始 10-K 为主。实质性修订或范围不明的修订保留为候选证据。截止时点之后才披露的申报不会进入研究。
 - 底稿保存证据快照、此前底稿编号、财务变更、方法指纹、估值假设和 DCF 结果。准备时返回 `unchanged` 即可回读已有底稿。需要在同一证据上修订判断时，准备和保存均使用 `--revise`，并沿用相同的 `--filing`、情景文件和数据路径。
 - 论点、反证、证伪条件和优先证据缺口使用结构化字段。披露金额、同比、差值和利润率通过 `claims` 引证并由程序复算。证据有限时仍可保存 `partial` 状态。比较类论断写入的结果只有与程序复算相符才可按引用值归档。
 - 只出现在申报正文里的数字用 `text_figures`，带可逐字定位的原文摘录、数字、单位、量级和符号。负数在 `value` 中用 ASCII 负号，摘录保留能验证符号的内容。符号不明时将该数字留作待核。程序核对正文原值，报告单列该数字及引用。
+- 报告在每条结论后用方括号标出所引证据的等级：一级为 SEC 申报和政府官方数据，二级为公司自行发布的材料（如 8-K 附件中的新闻稿），三级为第三方来源。「证据分级」一节列出引用数量和缺少一级证据的结论；核心论点只有二级证据时，完成度为证据有限。`pantheon audit` 按大师汇总已保存底稿的完成度和证据等级，可加 `--master`、`--cik` 和 `--format text`。
 - `show --format markdown` 以美东时间显示截止日。旧版底稿仍可读取，非 Codex 来源的旧稿可用 `memos --backend <历史来源>` 和 `show --backend <历史来源>` 查询。存档状态用 `usage` 查询。实际推理额度由 Codex 账户显示。
 - `moat`、`financial`、`full` 采集正文时，另取最近年报和其后最近季报的 XBRL 实例文件，读取分部、地区、产品或服务和客户集中度维度下的营收、营业利润、毛利、集中度占比、长期资产、折旧摊销和剩余履约义务，以及同一申报的合并营收。实例先按主文件名推断（`*_htm.xml`），找不到再读申报索引，每份申报通常多一到两次请求，走同样的限速。含 DOCTYPE 或实体声明的文件拒绝解析，typedMember 和白名单外的维度跳过，同一概念同一 context 的重复值去重。`filing-text` 结果的 `dimensions` 列出每份实例的来源、事实数和状态：`loaded` 已读取，`absent` 是 SEC 显示没有实例，`rejected` 是未通过安全检查；后两种不会重复请求，`--refresh` 会重试。连接失败列在 `dimensions.unavailable`，下次自动重试。数据库为第 5 版，新增 `dimension_instance` 和 `dimension_fact` 两张表，打开旧库时自动迁移。
 - 第五版底稿的证据新增 `segment_facts`，取年报的本财年和上一财年、季报的本季和上年同季，编号以 `D-` 开头，`members` 写明维度与成员，可见时点沿用所属申报。这些数字走 `claims`：同比、差值和利润率只能在维度与成员完全相同的条目间计算；新增 `share` 计算分部、地区或产品营收占同一申报、同一期间合并营收的比例。单位为 `pure` 的集中度在报告中显示为百分比，成员名转成可读标签，例如 `CustomerAMember` 显示为 Customer A。第五版底稿字段与第四版相同，旧底稿照常回读。

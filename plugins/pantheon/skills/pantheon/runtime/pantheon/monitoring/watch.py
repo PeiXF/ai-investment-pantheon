@@ -3,6 +3,7 @@ import json
 import re
 
 from ..common import digest
+from ..masters import DEFAULT_MASTER
 from ..storage.ledger import latest_memo
 from ..research.workflow import issuer_scope, snapshot_at
 from ..edgar.sec import PERIODIC_FORMS, cik_number, cutoff_display, cutoff_time, is_earnings_announcement, sync
@@ -27,7 +28,8 @@ def read_watchlist(path):
         return result.items()
 
 
-def check_watchlist(connection, path, as_of, mode, client=None, archive_since=None, *, backend="codex"):
+def check_watchlist(connection, path, as_of, mode, client=None, archive_since=None, *, backend="codex",
+                    master=DEFAULT_MASTER):
     cutoff = cutoff_time(as_of)
     companies = []
     for ticker, cik in read_watchlist(path):
@@ -47,7 +49,7 @@ def check_watchlist(connection, path, as_of, mode, client=None, archive_since=No
                     continue
                 dataset = issuer_scope(connection, cik)
                 visible, _, _ = snapshot_at(connection, cik, as_of, dataset)
-                latest = latest_memo(connection, (cik, mode, backend), cutoff)
+                latest = latest_memo(connection, (cik, mode, backend), cutoff, master=master)
             filings = visible["filings"]
             prior_filings = set()
             report["status"] = "needs_research"
@@ -63,7 +65,7 @@ def check_watchlist(connection, path, as_of, mode, client=None, archive_since=No
             report["new_earnings_announcements"] = [row for row in new_filings if is_earnings_announcement(row)]
         except (ValueError, OSError, KeyError, TypeError) as error:
             report.update(status="error", error=str(error))
-    return {"as_of": cutoff, "mode": mode, "model_calls": 0, "companies": companies}
+    return {"as_of": cutoff, "master": master, "mode": mode, "model_calls": 0, "companies": companies}
 
 
 WATCH_LABELS = {"needs_research": "尚无底稿，需要研究", "unchanged": "证据未变", "evidence_changed": "证据有变化，建议更新底稿",

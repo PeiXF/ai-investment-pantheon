@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from pantheon.skills import CORE, DCF_SCRIPT, LINK, MODES, PLUGIN_VERSION, SOURCES, VERSIONS, Skills
+from pantheon.masters import MASTERS, SPECIALISTS
+from pantheon.skills import CORE, DCF_SCRIPT, LINK, PLUGIN_VERSION, SOURCES, VERSIONS, Skills
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -95,8 +96,8 @@ def test_claude_marketplace_manifests_and_default_skill_layout():
         assert f"name: {name}" in header
         commands.add(f"/{claude['name']}:{name}")
     assert commands == {
-        "/pantheon:pantheon", "/pantheon:buffett-investing", "/pantheon:business-moat",
-        "/pantheon:financial-forensics", "/pantheon:intrinsic-valuation",
+        "/pantheon:pantheon", "/pantheon:buffett-investing", "/pantheon:munger-investing",
+        "/pantheon:business-moat", "/pantheon:financial-forensics", "/pantheon:intrinsic-valuation",
     }
 
 
@@ -107,29 +108,30 @@ def test_marketplace_skills_and_routing_contract(tmp_path):
         f"{name}/SKILL.md" for name in (*VERSIONS, "pantheon")
     }
     fallback = Path("references/specialists")
-    specialists = set(VERSIONS) - {CORE}
+    specialists = set(SPECIALISTS)
+    master_skills = {master.skill for master in MASTERS.values()}
+    assert master_skills | specialists == set(VERSIONS)
     for name in methods.check():
         expected = file_contents(SOURCE / SOURCES[name])
-        if name == CORE:
+        if name in master_skills:
             for specialist in specialists:
                 expected.update({fallback / specialist / path: data
                                  for path, data in file_contents(SOURCE / SOURCES[specialist]).items()})
         assert file_contents(skills / name) == expected
-    standalone = ROOT / "skills/pantheon"
     agent = skills / "pantheon"
-    assert file_contents(agent) == file_contents(standalone)
     runtime = Skills(agent / "runtime/pantheon/skill_resources")
     installed = Skills(skills)
     assert installed.check().keys() == methods.check().keys()
-    shutil.copytree(skills / CORE, tmp_path / CORE)
-    single_skill = Skills(tmp_path)
-    assert single_skill.check().keys() == methods.check().keys()
     assert runtime.check()["intrinsic-valuation"]["dcf_sha256"] == methods.check()["intrinsic-valuation"]["dcf_sha256"]
-    for mode in MODES:
-        expected = methods.for_research(mode, valuation=True)
-        assert runtime.for_research(mode, valuation=True) == expected
-        assert installed.for_research(mode, valuation=True) == expected
-        assert single_skill.for_research(mode, valuation=True) == expected
+    for master in MASTERS.values():
+        # A session that can read only this master's skill still reaches the specialists bundled inside it.
+        shutil.copytree(skills / master.skill, tmp_path / master.key / master.skill)
+        single_skill = Skills(tmp_path / master.key)
+        for mode in master.modes:
+            expected = methods.for_research(mode, valuation=True, master=master.key)
+            assert runtime.for_research(mode, valuation=True, master=master.key) == expected
+            assert installed.for_research(mode, valuation=True, master=master.key) == expected
+            assert single_skill.for_research(mode, valuation=True, master=master.key) == expected
     route = skills / CORE / "references/routing-rules.md"
     instructions = route.read_text(encoding="utf-8")
     assert "../<专业名>/SKILL.md" in instructions

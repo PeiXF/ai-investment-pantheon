@@ -18,7 +18,7 @@ When enabling the workflow on the default branch, select its **CLA signature** c
 
 ## Test changes
 
-Run `python -m pytest -q`. When runtime code or the AI Investment Pantheon skill changes, run `python -B scripts/build_codex_skill.py` and `python -B scripts/build_codex_marketplace.py` before testing. [Development guide](docs/development.md)
+Run `python -m pytest -q`. When runtime code or the AI Investment Pantheon skill changes, run `python -B scripts/build_codex_marketplace.py` before testing. [Development guide](docs/development.md)
 
 ## 中文说明
 

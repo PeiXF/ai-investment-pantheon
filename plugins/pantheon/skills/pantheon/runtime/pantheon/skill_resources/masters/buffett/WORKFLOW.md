@@ -2,7 +2,7 @@
 name: buffett-investing
 description: AI Investment Pantheon 的巴菲特价值投资研究方法。用可核验的巴菲特和伯克希尔一手资料研究上市公司的长期商业价值与投资机会，优先适用于美国非金融企业。用于批量公司筛选、能力圈、护城河、财报与股东盈余、资本配置、价格与安全边际、完整投资备忘录，以及巴菲特投资原则和历史案例的出处核查。
 metadata:
-  version: "0.4.1"
+  version: "0.4.2"
 ---
 
 # AI Investment Pantheon · 巴菲特价值投资研究

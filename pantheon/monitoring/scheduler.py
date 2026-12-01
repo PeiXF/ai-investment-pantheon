@@ -8,7 +8,9 @@ import sqlite3
 from datetime import datetime, timedelta
 from decimal import Decimal
 
+from .. import masters
 from ..common import canonical, digest, now
+from ..masters import DEFAULT_MASTER
 from ..edgar.facts import CAPEX_FORMULAS, CFO
 from ..edgar.filing_text import MAX_EXPLICIT_FILINGS, fetch_filing_text
 from ..storage import ledger
@@ -198,41 +200,47 @@ def _event_groups(events):
         yield batch
 
 
-def enqueue(connection, cik, cutoff, static_hash, candidates, run_id):
+def enqueue(connection, cik, cutoff, static_hash, candidates, run_id, *, master=DEFAULT_MASTER):
     if not any(event["mode"] for event in candidates):
         return []
+    supported = masters.get(master).modes
     queued = []
     connection.execute("BEGIN IMMEDIATE")
     with connection:
         if connection.execute("SELECT status FROM monitor_run WHERE id=?", (run_id,)).fetchone()["status"] != "running":
             raise ValueError("监测运行租期已过")
         existing = connection.execute(
-            "SELECT reason FROM research_job WHERE cik=? AND backend=?", (cik, BACKEND),
+            "SELECT reason FROM research_job WHERE cik=? AND backend=? AND master=?", (cik, BACKEND, master),
         )
         earlier = [event for row in existing for event in json.loads(row["reason"])]
         for batch in _event_groups(_new_events(candidates, earlier)):
             modes = {event["mode"] for event in batch}
             mode = next(iter(modes)) if len(modes) == 1 else "full"
+            # Every master supports full research; it covers a mode the master leaves out.
+            mode = mode if mode in supported else "full"
             priority = 0 if any(event["type"] == "accounting_non_reliance" for event in batch) else 1
-            job_hash = digest({"snapshot": static_hash, "events": batch})
+            # Each master queues the same evidence once. Buffett's jobs keep the hash they had before masters.
+            hashed = {"snapshot": static_hash, "events": batch}
+            job_hash = digest(hashed if master == DEFAULT_MASTER else {**hashed, "master": master})
             inserted = connection.execute(
-                """INSERT INTO research_job (cik, backend, as_of, evidence_hash, analysis_mode, reason, detected_run_id,
-                                              priority, next_attempt_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """INSERT INTO research_job (cik, backend, master, as_of, evidence_hash, analysis_mode, reason,
+                                              detected_run_id, priority, next_attempt_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                    ON CONFLICT(cik, backend, evidence_hash) DO NOTHING""",
-                (cik, BACKEND, cutoff, job_hash, mode, canonical(batch), run_id, priority, now()),
+                (cik, BACKEND, master, cutoff, job_hash, mode, canonical(batch), run_id, priority, now()),
             )
             if inserted.rowcount:
                 queued.append(inserted.lastrowid)
     return queued
 
 
-def _monitor_prior(connection, cik, cutoff, dataset):
-    latest = ledger.latest_monitor_memo(connection, cik, cutoff)
+def _monitor_prior(connection, cik, cutoff, dataset, master):
+    latest = ledger.latest_monitor_memo(connection, cik, cutoff, master=master)
     if latest:
         return json.loads(latest["document"])
     initial_jobs = connection.execute(
-        "SELECT as_of, reason FROM research_job WHERE cik=? AND backend=? AND as_of<? ORDER BY as_of, id",
-        (cik, BACKEND, cutoff),
+        "SELECT as_of, reason FROM research_job WHERE cik=? AND backend=? AND master=? AND as_of<? ORDER BY as_of, id",
+        (cik, BACKEND, master, cutoff),
     )
     # A pending first study is a detection checkpoint while the user has not written a baseline.
     for row in initial_jobs:
@@ -242,7 +250,8 @@ def _monitor_prior(connection, cik, cutoff, dataset):
     return None
 
 
-def cycle(connection, path, as_of, client):
+def cycle(connection, path, as_of, client, *, master=DEFAULT_MASTER):
+    masters.get(master)
     cutoff = cutoff_time(as_of)
     companies, ignored = watchlist(path)
     run_id = begin_run(connection)
@@ -251,7 +260,8 @@ def cycle(connection, path, as_of, client):
     status = "failed"
     processed = []
     try:
-        record(connection, run_id, "scheduler", {"cutoff": cutoff, "issuers": len(companies), "ignored": ignored})
+        record(connection, run_id, "scheduler", {"cutoff": cutoff, "master": master, "issuers": len(companies),
+                                                  "ignored": ignored})
         for cik, tickers in companies.items():
             record(connection, run_id, "sec_begin", {"cik": cik})
             try:
@@ -266,7 +276,7 @@ def cycle(connection, path, as_of, client):
                     raise ValueError("观察名单的股票代码与 SEC 发行人不符")
                 dataset = issuer_scope(connection, cik)
                 evidence, facts, _ = snapshot_at(connection, cik, cutoff, dataset)
-                previous = _monitor_prior(connection, cik, cutoff, dataset)
+                previous = _monitor_prior(connection, cik, cutoff, dataset, master)
                 candidates = classify(evidence, previous, facts)
                 earnings = tuple(row["accession"] for row in candidates if row["type"] == "earnings_announcement")
                 if earnings:
@@ -276,7 +286,7 @@ def cycle(connection, path, as_of, client):
                         if event["type"] == "earnings_announcement" and event["accession"] in published:
                             event["mode"] = "financial"
                     record(connection, run_id, "earnings_filing_text", sources)
-                queued = enqueue(connection, cik, cutoff, digest(evidence), candidates, run_id)
+                queued = enqueue(connection, cik, cutoff, digest(evidence), candidates, run_id, master=master)
                 item = {"cik": cik, "candidates": candidates, "queued_job_id": queued[0] if queued else None,
                         "queued_job_ids": queued,
                         "mismatched_tickers": sorted(set(tickers) - valid)}
@@ -286,7 +296,7 @@ def cycle(connection, path, as_of, client):
             processed.append(item)
 
         status = "partial" if any("error" in item for item in processed) else "succeeded"
-        return {"status": status, "run_id": run_id, "companies": processed, "ignored": ignored}
+        return {"status": status, "run_id": run_id, "master": master, "companies": processed, "ignored": ignored}
     finally:
         with connection:
             connection.execute("UPDATE monitor_run SET status=?, finished_at=? WHERE id=? AND status='running'",
@@ -340,7 +350,10 @@ def status_text(result):
                      f"记录 {len(run['trace'])} 条")
     lines.extend(("", "研究任务：" if result["jobs"] else "研究任务：无"))
     for job in result["jobs"]:
-        parts = [f"#{job['id']} CIK {job['cik']}", job["analysis_mode"], job["status"], f"尝试 {job['attempts']} 次"]
+        key = job.get("master", DEFAULT_MASTER)
+        master = masters.MASTERS.get(key)
+        parts = [f"#{job['id']} CIK {job['cik']}", master.name if master else key, job["analysis_mode"],
+                 job["status"], f"尝试 {job['attempts']} 次"]
         if job.get("memo_id"):
             parts.append(f"底稿 #{job['memo_id']}")
         if job.get("error"):

@@ -13,7 +13,7 @@ from pantheon.edgar.facts import filings_at
 from pantheon.edgar.filing_text import fetch_filing_text
 from pantheon.edgar.sec import SecFixture, sync
 from pantheon.research.claims import render_claim, validate_claims
-from pantheon.storage.db import database
+from pantheon.storage.db import SCHEMA_VERSION, database
 
 
 CIK = "9999999999"
@@ -139,7 +139,7 @@ def test_rejects_entity_declarations_before_parsing(payload):
 def test_fetch_stores_instances_and_snapshot_respects_filing_visibility(tmp_path, sec):
     client = SecFixture(sec)
     with database(tmp_path / "dims.sqlite3") as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 6
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
         sync(connection, client, CIK)
         early = fetch_filing_text(connection, client, CIK, "2024-02-19", "full")
         assert early["dimensions"]["sources"] == [] and not stored(connection)
@@ -241,13 +241,16 @@ def test_schema_v4_database_migrates_to_current(tmp_path):
     with database(path):
         pass
     raw = sqlite3.connect(path)
-    raw.executescript("DROP TABLE dimension_fact; DROP TABLE dimension_instance; "
+    raw.executescript("DROP INDEX research_scope; DROP INDEX memo_scope; "
+                      "ALTER TABLE research_attempt DROP COLUMN master; ALTER TABLE memo DROP COLUMN master; "
+                      "ALTER TABLE research_job DROP COLUMN master; "
+                      "DROP TABLE dimension_fact; DROP TABLE dimension_instance; "
                       "ALTER TABLE research_attempt DROP COLUMN rejected_draft; PRAGMA user_version = 4;")
     raw.close()
     with database(path) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 6
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
         columns = {row[1] for row in connection.execute("PRAGMA table_info(research_attempt)")}
-        assert "rejected_draft" in columns
+        assert {"rejected_draft", "master"} <= columns
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {"dimension_fact", "dimension_instance", "filing_text"} <= tables
 

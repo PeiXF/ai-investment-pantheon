@@ -4,42 +4,29 @@ import re
 from pathlib import Path
 
 from .common import load_json
+from .masters import DEFAULT_MASTER, FINANCE, MASTERS, MOAT, SPECIALISTS, VALUATION
+from .masters import get as master_by_key
 
 PLUGIN_VERSION = "1.0.3"
+# Method versions of every master's skill, then of the specialist skills that all masters share.
 VERSIONS = {
-    "buffett-investing": "0.4.1",
+    "buffett-investing": "0.4.2",
+    "munger-investing": "0.1",
     "business-moat": "0.2",
     "financial-forensics": "0.2",
     "intrinsic-valuation": "0.2.1",
 }
-CORE, MOAT, FINANCE, VALUATION = VERSIONS
+CORE = MASTERS[DEFAULT_MASTER].skill
 DEFAULT_ROOT = Path(__file__).resolve().with_name("skill_resources")
-# In the source tree each investment master has a directory under masters/, and the specialist
+# In the source tree each investment master has a directory masters/<key>/, and the specialist
 # methods that every master can call live under specialists/. Installed plugins and earlier
 # distributions keep one flat directory per skill, which location() also accepts.
-SOURCES = {
-    "buffett-investing": "masters/buffett",
-    "business-moat": "specialists/business-moat",
-    "financial-forensics": "specialists/financial-forensics",
-    "intrinsic-valuation": "specialists/intrinsic-valuation",
-}
+SOURCES = {**{master.skill: f"masters/{master.key}" for master in MASTERS.values()},
+           **{name: f"specialists/{name}" for name in SPECIALISTS}}
 SKILL_ROOT_VARIABLES = ("PANTHEON_SKILL_ROOT", "PONDUX_SKILL_ROOT", "BUFFETT_SKILL_ROOT")
 PLUGIN_NAMES = ("pantheon", "pondux", "ai-buffett")
-MODES = {
-    "screen": {CORE: []},
-    "moat": {CORE: [], MOAT: ["references/moat-evidence.md", "assets/moat-handoff.md"]},
-    "financial": {
-        CORE: ["references/financial-review.md"],
-        FINANCE: ["references/financial-review.md", "assets/valuation-handoff.md"],
-    },
-}
-MODES["full"] = {
-    CORE: ["references/decision-framework.md", "references/evidence-and-handoff.md",
-           "references/financial-review.md", "references/update-workflow.md",
-           "assets/investment-memo.md", "assets/research-baseline.md"],
-    MOAT: MODES["moat"][MOAT],
-    FINANCE: MODES["financial"][FINANCE],
-}
+# Resources the default master loads in each research mode. Every master declares its own in masters.py.
+MODES = MASTERS[DEFAULT_MASTER].modes
 VALUE_RESOURCES = ["references/dcf.md", "assets/valuation-memo.md"]
 DCF_SCRIPT = "scripts/calculate_dcf.py"
 ENTRY_FILES = ("SKILL.md", "WORKFLOW.md")
@@ -68,8 +55,10 @@ class Skills:
         for directory in (self.root / SOURCES[skill], self.root / skill):
             if any((directory / entry).is_file() for entry in ENTRY_FILES):
                 return directory
-        if skill != CORE:
-            return self.location(CORE) / "references" / "specialists" / skill
+        if skill in SPECIALISTS:
+            # A session that can read only a master skill uses the specialist copies bundled inside it.
+            copies = [self.location(master.skill) / "references" / "specialists" / skill for master in MASTERS.values()]
+            return next((copy for copy in copies if any((copy / entry).is_file() for entry in ENTRY_FILES)), copies[0])
         return self.root / skill
 
     def path(self, skill, relative):
@@ -95,8 +84,8 @@ class Skills:
             **{f"{skill}/{item}": self.path(skill, item).read_text(encoding="utf-8") for item in resources},
         }
 
-    def for_research(self, mode, *, valuation=False):
-        selected = dict(MODES[mode])
+    def for_research(self, mode, *, valuation=False, master=DEFAULT_MASTER):
+        selected = dict(master_by_key(master).plan(mode))
         if valuation:
             selected[VALUATION] = VALUE_RESOURCES
         return {name: body for skill, resources in selected.items()

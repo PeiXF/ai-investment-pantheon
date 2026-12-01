@@ -116,15 +116,6 @@ def test_renamed_cli_reuses_the_legacy_database(tmp_path, monkeypatch, capsys, i
     assert data_dir("--data-dir", str(legacy)) == legacy
 
 
-@pytest.mark.parametrize("module", ("pantheon", "pondux", "buffett"))
-def test_current_and_former_module_names_start_the_cli(tmp_path, module):
-    root = Path(__file__).resolve().parents[1]
-    result = subprocess.run([sys.executable, "-S", "-m", module, "--data-dir", str(tmp_path), "storage"],
-                            cwd=root, capture_output=True, encoding="utf-8", timeout=15)
-    assert result.returncode == 0, result.stderr
-    assert Path(json.loads(result.stdout)["data_dir"]) == tmp_path
-
-
 def test_end_to_end_offline_cli():
     root = Path(__file__).resolve().parents[1]
     run = subprocess.run([sys.executable, "tests/run_offline.py"], cwd=root, check=True,
@@ -239,7 +230,7 @@ def test_text_formats_read_without_json(tmp_path, capsys):
                           "jobs": [{"id": 7, "cik": "0000000001", "backend": "codex", "analysis_mode": "moat",
                                     "status": "pending", "attempts": 0, "memo_id": None, "error": None}]})
     assert "#2 partial · codex · s → f · 记录 2 条" in status
-    assert "#7 CIK 0000000001 · moat · pending · 尝试 0 次 · 待在 Codex 会话中研究" in status
+    assert "#7 CIK 0000000001 · 沃伦·巴菲特 · moat · pending · 尝试 0 次 · 待在 Codex 会话中研究" in status
 
 
 def test_common_setup_errors_carry_a_fix_command(tmp_path, monkeypatch):

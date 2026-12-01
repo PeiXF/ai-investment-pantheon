@@ -3,6 +3,9 @@
 RESEARCH_STATUSES = ("研究候选", "等待", "排除", "无法判断")
 FINDING_KINDS = ("披露", "推断", "缺口")
 DRAFT_VERSION = 5
+# Fields every master's draft carries. A master adds its own sections after these.
+CORE_FIELDS = ("status", "findings", "next_evidence", "judgment", "claims", "business_check")
+OPTIONAL_FIELDS = ("text_figures",)
 
 
 def evidence_ids(value, *fields):
@@ -60,16 +63,27 @@ findings 为两到七条 {"topic": "含义明确的主题", "kind": "披露／�
 把标准化财务事实中的金额、收益率、百分比或股数放进 claims。自由文本用来解释主张和机制，可保留普通日期、SEC 表单名以及明确标记为复查条件的阈值。
 不要用文件编号堆砌判断，也不要编造证据来绕过缺口。先交付能支持的局部判断，再说明最重要的未知项。
 """
-RESEARCH_CHECKS = """
-第三版起，在上述字段外必须提交 business_check 和 owner_earnings 两个字段。未研究的部分或完全没有可核查输入时用 null。
+BUSINESS_CHECKS = """\
 screen、moat、full 的 business_check 回答谁付钱及如何赚钱、为什么继续付、什么会打破这套机制。
 business_check 的 earning={payer,mechanism,citations,anchor}，repeat={mechanism,citations,anchor}，failure={mechanism,signal,citations,anchor}。
 每个 anchor={evidence_id,quote}，引用本轮 SEC 正文的 T- 编号和实际原文短句。把证据 ID 放入对应 citations。每段可置 null；证据只够初步推断时可把 anchor 置 null。
 open_question={question,evidence_needed,decision_impact} 指出一个可改变深研决定的具体问题和资料，可以置 null。优先用公司披露中具有因果关系的业务与风险段落，保留最强反证。
-financial、full 的 owner_earnings 在有证据时提供净利润起点和维护投入的指定情景。字段为 net_income_id、depreciation_id、shares_id、adjustments、low_basis、maintenance_capex、working_capital。保留已核对的字段，缺少的来源编号或估算填 null。
-净利润和折旧摊销取同一全年申报。股数取同份申报同期间的股数证据。adjustments 可为空数组；单项为 {evidence_id,direction,reason,citations}，只处理经证据确认的税后终止经营，direction 取 add 或 subtract。
-low_basis 为较早的可比全年 {net_income_id,depreciation_id,adjustments} 或 null。null 表示同盈利基础的支出压力情景，不能称为真实低谷。
-maintenance_capex 和 working_capital 分别为 {normal,low,rationale,citations}。normal、low 是十进制 USD 字符串，用证据说明估算，不能把披露的总资本开支直接当作维护投入。working_capital 是为维持经营仍需的增量投入，避免重复扣减。缺少可靠依据的子项填 null，并在首要缺口说明需核查的附注、经营指标或合理范围。
+"""
+COUNTS = {2: "两", 3: "三", 4: "四", 5: "五", 6: "六"}
+
+
+def research_checks(sections=()):
+    """Ask for business_check, which every master submits, and then each section of the chosen master."""
+    names = ["business_check", *(name for name, _ in sections)]
+    listed = names[0] if len(names) == 1 else "、".join(names[:-1]) + " 和 " + names[-1]
+    fields = "字段" if len(names) == 1 else f"{COUNTS[len(names)]}个字段"
+    header = f"第三版起，在上述字段外必须提交 {listed} {fields}。未研究的部分或完全没有可核查输入时用 null。"
+    return "\n" + header + "\n" + BUSINESS_CHECKS + "".join(text for _, text in sections)
+
+
+TIER_CHECKS = """
+证据分三级。一级是 SEC 申报和政府官方数据，包括 F-、O-、C-、D-、R- 条目和 tier 为 1 的 T- 段落。二级是公司自行发布的材料，即 tier 为 2 的 T- 段落，例如 8-K 附件中的新闻稿和演示材料。三级是第三方来源，须先记录数据授权，本轮材料不含。
+核心论点至少引用一条一级证据。只有二级证据支持的发现，正文要写明这是公司自述。程序会在报告中为每条结论标明所引证据的等级。
 """
 FIGURE_CHECKS = """
 第四版另须提交 text_figures 数组，没有可用数字时用空数组。claims 只核对标准化财务事实。客户集中度、分部或地区收入的文字说明、在手订单、员工人数等只出现在 SEC 正文的数字放进 text_figures，正文仍不写数字。

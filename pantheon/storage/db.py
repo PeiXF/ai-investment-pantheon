@@ -140,6 +140,20 @@ CREATE INDEX monitor_trace_run ON monitor_trace (run_id, id);
 """
 
 
+# Research written before masters were recorded was Buffett's. Memo chains, baselines and monitoring
+# jobs are kept apart per master from here on.
+MASTER_SCHEMA = """
+ALTER TABLE research_attempt ADD COLUMN master TEXT NOT NULL DEFAULT 'buffett';
+ALTER TABLE memo ADD COLUMN master TEXT NOT NULL DEFAULT 'buffett';
+ALTER TABLE research_job ADD COLUMN master TEXT NOT NULL DEFAULT 'buffett';
+DROP INDEX IF EXISTS research_scope;
+CREATE INDEX research_scope ON research_attempt (cik, master, mode, backend, status);
+DROP INDEX IF EXISTS memo_scope;
+CREATE INDEX memo_scope ON memo (cik, master, mode, backend, as_of DESC, id DESC);
+"""
+SCHEMA_VERSION = 7
+
+
 @contextmanager
 def database(path, *, read_only=False):
     path = Path(path)
@@ -151,10 +165,10 @@ def database(path, *, read_only=False):
     connection.row_factory = sqlite3.Row
     try:
         version = connection.execute("PRAGMA user_version").fetchone()[0]
-        if version not in (0, 1, 2, 3, 4, 5, 6):
+        if not 0 <= version <= SCHEMA_VERSION:
             raise ValueError(f"SQLite 架构版本不兼容：{version}")
         if read_only:
-            if version != 6:
+            if version != SCHEMA_VERSION:
                 raise ValueError("数据库需要升级。请先运行 codex-prepare，再预检底稿。")
             yield connection
             return
@@ -174,6 +188,8 @@ def database(path, *, read_only=False):
             # Preserve the format used by earlier databases.
             connection.executescript("BEGIN IMMEDIATE; ALTER TABLE research_attempt ADD COLUMN rejected_draft TEXT; "
                                      "PRAGMA user_version = 6; COMMIT;")
+        if version < 7:
+            connection.executescript(f"BEGIN IMMEDIATE; {MASTER_SCHEMA} PRAGMA user_version = 7; COMMIT;")
         yield connection
     finally:
         connection.close()

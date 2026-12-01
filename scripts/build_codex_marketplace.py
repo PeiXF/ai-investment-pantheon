@@ -5,9 +5,12 @@ import json
 import re
 from pathlib import Path
 
-from build_codex_skill import DISPLAY_NAME, LICENSE_FILES, NAME, ROOT, release_files
 
-
+ROOT = Path(__file__).resolve().parents[1]
+NAME = "pantheon"
+DISPLAY_NAME = "AI Investment Pantheon"
+LAUNCHER = 'python3 -I -B "<本 Skill 目录>/scripts/pantheon_cli.py"'
+LICENSE_FILES = ("LICENSE", "COMMERCIAL-LICENSING.md", "THIRD_PARTY_NOTICES.md")
 DESCRIPTION = "Evidence-based research and valuation for US non-financial companies."
 SHORT_DESCRIPTION = "Evidence-based stock research"
 REPOSITORY = "https://github.com/PeiXF/ai-investment-pantheon"
@@ -16,10 +19,11 @@ SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
 MARKETPLACE = Path(".agents/plugins/marketplace.json")
 CLAUDE_MARKETPLACE = Path(".claude-plugin/marketplace.json")
 PLUGIN = Path("plugins") / NAME
-# Each method keeps its source directory under pantheon/skill_resources: the master that leads the
-# research first, then the specialists it calls. Plugins install every method as a flat skills/<name>.
+# Each method keeps its source directory under pantheon/skill_resources: the masters who lead research
+# first, then the specialists they call. Plugins install every method as a flat skills/<name>.
 METHODS = {
     "buffett-investing": "masters/buffett",
+    "munger-investing": "masters/munger",
     "business-moat": "specialists/business-moat",
     "financial-forensics": "specialists/financial-forensics",
     "intrinsic-valuation": "specialists/intrinsic-valuation",
@@ -56,6 +60,35 @@ def read_source(path):
     if PRIVATE_CONTENT.search(data):
         raise ValueError(f"Potential credential, local path, or binary file: {relative}")
     return data
+
+
+def agent_files(read_file=Path.read_bytes):
+    """Bundle the research agent skill with its own copy of the Python runtime and methods."""
+    entry = read_file(ROOT / f".agents/skills/{NAME}-local/SKILL.md").decode("utf-8")
+    entry = entry.replace(f"name: {NAME}-local\n", f"name: {NAME}\n", 1)
+    entry = entry.replace(f"# 本地 {DISPLAY_NAME}", f"# {DISPLAY_NAME}", 1)
+    entry = entry.replace("在当前项目根目录执行", "保持当前工作目录，将路径替换为本 Skill 的实际安装位置后执行", 1)
+    entry = entry.replace("python3 -m pantheon", LAUNCHER)
+    entry = entry.replace("../../../examples/us-large-cap.csv", "assets/us-large-cap.csv")
+    files = {
+        Path("SKILL.md"): entry.encode("utf-8"),
+        Path("scripts/pantheon_cli.py"): read_file(ROOT / "scripts/codex_skill_cli.py"),
+    }
+    files.update({Path(name): read_file(ROOT / name) for name in LICENSE_FILES})
+    runtime = ROOT / "pantheon"
+    for source in sorted(runtime.rglob("*.py")):
+        relative = source.relative_to(runtime)
+        if relative.parts[0] != "skill_resources":
+            files[Path("runtime/pantheon") / relative] = read_file(source)
+    for source in sorted((runtime / "skill_resources").rglob("*")):
+        if source.suffix not in {".csv", ".md", ".py", ".yaml"} or not source.is_file():
+            continue
+        relative = source.relative_to(runtime)
+        if source.name == "SKILL.md":
+            relative = relative.with_name("WORKFLOW.md")
+        files[Path("runtime/pantheon") / relative] = read_file(source)
+    files[Path("assets/us-large-cap.csv")] = read_file(ROOT / "examples/us-large-cap.csv")
+    return files
 
 
 def release_files_for_marketplace():
@@ -98,7 +131,7 @@ def release_files_for_marketplace():
 
     resources = ROOT / "pantheon/skill_resources"
     skill_root = PLUGIN / "skills"
-    core, *specialists = METHODS
+    masters = [name for name, source in METHODS.items() if source.startswith("masters/")]
     for name in METHODS:
         source = resources / METHODS[name]
         entry = Path("SKILL.md")
@@ -109,13 +142,14 @@ def release_files_for_marketplace():
             if path.is_file() and path.suffix in allowed:
                 method_files[relative] = read_source(path)
         destinations = [skill_root / name]
-        if name in specialists:
-            destinations.append(skill_root / core / "references/specialists" / name)
+        if name not in masters:
+            # Each master skill carries the specialists so a session that reads only that skill can call them.
+            destinations.extend(skill_root / master / "references/specialists" / name for master in masters)
         for target in destinations:
             files.update({target / path: data for path, data in method_files.items()})
 
     agent = skill_root / NAME
-    files.update({agent / path: data for path, data in release_files(read_source).items()})
+    files.update({agent / path: data for path, data in agent_files(read_source).items()})
     return files
 
 

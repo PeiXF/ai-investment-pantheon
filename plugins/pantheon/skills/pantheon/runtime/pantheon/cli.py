@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+from . import masters
 from .common import load_json, reject_constant
 from .edgar.facts import facts_at, filings_at
 from .edgar.filing_text import fetch_filing_text
@@ -17,10 +18,11 @@ from .finance import scenario_template
 from .finance.valuation import calculate
 from .monitoring import scheduler as monitor
 from .monitoring.watch import check_watchlist, watch_text
-from .research import codex, report
+from .research import audit as memo_audit, codex, report
 from .research.workflow import show
 from .screening import universe as screen
-from .skills import MODES, Skills
+from .masters import DEFAULT_MASTER, MASTERS, RESEARCH_MODES as MODES
+from .skills import Skills
 from .storage.db import database
 from .storage.ledger import attempts_at, memo_index
 
@@ -150,7 +152,8 @@ def fetch_for_research(connection, args):
         return None
     company = connection.execute("SELECT dataset FROM company WHERE cik = ?", (cik_number(args.cik),)).fetchone()
     if company and company["dataset"] == "sec" and (client := sec_client(args.data_dir, optional=True)):
-        return fetch_filing_text(connection, client, args.cik, args.as_of, args.mode, accessions=args.filing)
+        return fetch_filing_text(connection, client, args.cik, args.as_of, args.mode, accessions=args.filing,
+                                 extras=masters.get(args.master).sources(args.mode))
     return None
 
 
@@ -166,8 +169,10 @@ def draft_scope(args):
         if not (args.cik and args.as_of and args.research_key):
             raise ValueError("请指定 --prepared，或同时提供 CIK、--as-of 和 --research-key")
         return {"cik": args.cik, "as_of": args.as_of, "mode": args.mode or "full", "key": args.research_key,
-                "accessions": args.filing, "scenarios": args.scenarios, "revise": args.revise}
-    if any((args.cik, args.as_of, args.mode, args.research_key, args.filing, args.scenarios, args.revise)):
+                "accessions": args.filing, "scenarios": args.scenarios, "revise": args.revise,
+                "master": args.master or DEFAULT_MASTER}
+    if any((args.cik, args.as_of, args.mode, args.master, args.research_key, args.filing, args.scenarios,
+            args.revise)):
         raise ValueError("--prepared 已记录研究范围，请勿同时指定 CIK 或研究范围参数")
     prepared = load_json(args.prepared.expanduser())
     request = prepared.get("request") if isinstance(prepared, dict) else None
@@ -177,14 +182,17 @@ def draft_scope(args):
     if request.get("database") != str(args.db):
         raise ValueError("研究材料属于另一个数据库，请使用准备材料时的 --data-dir 或 --db")
     job_id = request.get("job_id")
-    if (not all(isinstance(request.get(field), str) for field in ("cik", "as_of", "mode"))
+    # Materials prepared before masters were recorded belong to the default master.
+    request.setdefault("master", DEFAULT_MASTER)
+    if (not all(isinstance(request.get(field), str) for field in ("cik", "as_of", "mode", "master"))
+            or request["master"] not in MASTERS
             or request["mode"] not in MODES or not isinstance(request.get("revise"), bool)
             or not isinstance(request.get("accessions"), list)
             or not all(isinstance(item, str) and ACCESSION.fullmatch(item) for item in request["accessions"])
             or (request.get("scenarios") is not None and not isinstance(request["scenarios"], str))
             or (job_id is not None and (type(job_id) is not int or job_id < 1))):
         raise ValueError("研究材料的范围字段无效，请重新运行 codex-prepare --output")
-    return {**{field: request[field] for field in ("cik", "as_of", "mode", "accessions", "revise")},
+    return {**{field: request[field] for field in ("cik", "as_of", "mode", "master", "accessions", "revise")},
             "key": prepared["research_key"], "job_id": job_id,
             "scenarios": Path(request["scenarios"]) if request.get("scenarios") else None}
 
@@ -262,8 +270,15 @@ def parser():
     resolve = sub.add_parser("resolve", help="从 SEC 公司目录查找 CIK")
     resolve.add_argument("query", help="公司名称、股票代码或 CIK")
     sub.add_parser("storage", help="显示持久数据的实际路径")
-    memos = sub.add_parser("memos", help="列出已有底稿的公司、模式和截止时间")
+    sub.add_parser("masters", help="列出可选的投资大师、对应 Skill 和支持的研究模式")
+    audit = sub.add_parser("audit", help="汇总已保存底稿的完成度和证据等级，按大师比较")
+    audit.add_argument("--cik")
+    audit.add_argument("--master", choices=list(MASTERS), help="只汇总该大师的底稿，默认全部")
+    audit.add_argument("--limit", type=int, choices=range(1, 501), default=50, metavar="1–500")
+    audit.add_argument("--format", choices=("json", "text"), default="json", help="text 输出逐行摘要")
+    memos = sub.add_parser("memos", help="列出已有底稿的公司、大师、模式和截止时间")
     memos.add_argument("--cik")
+    memos.add_argument("--master", choices=list(MASTERS), help="只列出该大师的底稿，默认列出全部")
     memos.add_argument("--limit", type=int, choices=range(1, 101), default=20, metavar="1–100")
     memo_options(memos)
     ingest = sub.add_parser("sync", help="增量导入 SEC 申报及财务观察")
@@ -280,6 +295,8 @@ def parser():
     text.add_argument("--filing", action="append", default=[], type=accession_number, metavar="ACCESSION")
     text.add_argument("--fixture", type=Path, help="从离线 SEC 样本读取申报正文")
     text.add_argument("--refresh", action="store_true", help="忽略已有缓存，重新下载并按当前切段规则解析所选申报")
+    text.add_argument("--master", choices=list(MASTERS), default=DEFAULT_MASTER,
+                      help="同时采集该大师在此模式下需要的额外证据，例如芒格的代理声明")
     facts = sub.add_parser("facts", help="查询截至指定时间的财务观察")
     facts.add_argument("cik")
     facts.add_argument("--as-of", required=True)
@@ -296,10 +313,13 @@ def parser():
     show_memo.add_argument("cik")
     show_memo.add_argument("--as-of", required=True)
     show_memo.add_argument("--mode", choices=MODES, default="full")
+    show_memo.add_argument("--master", choices=list(MASTERS), default=DEFAULT_MASTER, help="底稿所属的投资大师")
     for cmd in (prepare, validate, save):
         cmd.add_argument("cik", nargs="?")
         cmd.add_argument("--as-of")
         cmd.add_argument("--mode", choices=MODES)
+        cmd.add_argument("--master", choices=list(MASTERS),
+                         help=f"主导研究的投资大师，默认 {DEFAULT_MASTER}；可用 masters 查看")
     for cmd in (validate, save):
         cmd.add_argument("--research-key", help="准备证据时返回的 research_key")
         cmd.add_argument("--prepared", type=Path, help="从已保存的研究材料恢复范围和 research_key")
@@ -324,6 +344,7 @@ def parser():
     watch.add_argument("csv", type=Path)
     watch.add_argument("--as-of", required=True)
     watch.add_argument("--mode", choices=MODES, default="full")
+    watch.add_argument("--master", choices=list(MASTERS), default=DEFAULT_MASTER, help="对照该大师的底稿")
     memo_options(watch)
     watch.add_argument("--sync-sec", action="store_true", help="先从 SEC 更新各公司")
     watch.add_argument("--archive-since", help="联网更新时覆盖指定日期后的历史分页")
@@ -343,6 +364,7 @@ def parser():
     review = sub.add_parser("screen-review", help="对照同一截止时点的快筛底稿并记录深研取舍")
     review.add_argument("report", type=Path, help="screen --output 写出的完整 JSON")
     review.add_argument("--backend", default="codex", help="读取指定来源的历史底稿，默认 codex")
+    review.add_argument("--master", choices=list(MASTERS), default=DEFAULT_MASTER, help="读取该大师的快筛底稿")
     review.add_argument("--limit", type=int, choices=range(1, 31), default=5, metavar="1–30")
     review.add_argument("--promotions", type=Path, help="记录晋级理由、对照公司及证实证伪后的动作")
     review.add_argument("--output", type=Path, help="将快筛对照及深研取舍写入 JSON")
@@ -354,6 +376,8 @@ def parser():
     schedule.add_argument("--cycles", type=int, help="最多执行的周期，省略时持续运行")
     schedule.add_argument("--once", action="store_true", help="立即运行一次，供系统调度器调用")
     schedule.add_argument("--fixture", type=Path, help="回放本地 SEC 样本")
+    schedule.add_argument("--master", choices=list(MASTERS), default=DEFAULT_MASTER,
+                          help="对照该大师的底稿判断变化，并为该大师登记待办")
     status = sub.add_parser("monitor-status", help="查看定时检查、研究队列和脱敏执行记录")
     status.add_argument("--limit", type=int, choices=range(1, 101), default=10, metavar="1–100")
     status.add_argument("--format", choices=("json", "text"), default="json", help="text 输出检查和任务的逐行摘要")
@@ -373,7 +397,7 @@ def execute_schedule(args):
 
     def tick():
         with database(args.db) as connection:
-            return monitor.cycle(connection, args.csv, args.as_of or now(), client)
+            return monitor.cycle(connection, args.csv, args.as_of or now(), client, master=args.master)
 
     if args.once:
         return tick()
@@ -404,6 +428,8 @@ def execute(args):
         if result["source"] == "environment":
             result["note"] = "SEC_USER_AGENT takes precedence over the local contact file."
         return result
+    if args.command == "masters":
+        return masters.describe()
     if args.command == "value":
         return calculate(Skills(args.skills), load_json(args.scenario, decimals=True))
     if args.command == "resolve":
@@ -418,15 +444,21 @@ def execute(args):
         if args.command == "sync":
             client = SecFixture(args.fixture) if args.fixture else sec_client(args.data_dir)
             return sync(connection, client, args.cik, archive_since=args.archive_since)
+        if args.command == "audit":
+            result = memo_audit.summarize(connection, cik=cik_number(args.cik) if args.cik else None,
+                                          master=args.master, limit=args.limit)
+            if args.format == "text":
+                return memo_audit.summary_text(result, {key: master.name for key, master in MASTERS.items()})
+            return result
         if args.command == "memos":
             return memo_index(connection, cik=cik_number(args.cik) if args.cik else None,
-                              backend=args.backend, limit=args.limit)
+                              backend=args.backend, master=args.master, limit=args.limit)
         if args.command == "filings":
             return filings_at(connection, args.cik, args.as_of)
         if args.command == "filing-text":
             client = SecFixture(args.fixture) if args.fixture else sec_client(args.data_dir)
             return fetch_filing_text(connection, client, args.cik, args.as_of, args.mode, accessions=args.filing,
-                                     refresh=args.refresh)
+                                     refresh=args.refresh, extras=masters.get(args.master).sources(args.mode))
         if args.command == "facts":
             return facts_at(connection, args.cik, args.as_of, tag=args.tag, unit=args.unit,
                             all_versions=args.all_versions)
@@ -436,11 +468,14 @@ def execute(args):
                 if not (args.cik and args.as_of):
                     raise ValueError("请同时提供 CIK 和 --as-of，或指定 --job")
                 args.mode = args.mode or "full"
+                args.master = args.master or DEFAULT_MASTER
+                masters.get(args.master).plan(args.mode)
             else:
-                if any((args.cik, args.as_of, args.mode, args.filing, args.revise)):
-                    raise ValueError("--job 已固定研究范围，请勿同时指定 CIK、截止时点、模式、申报或修订参数")
+                if any((args.cik, args.as_of, args.mode, args.master, args.filing, args.revise)):
+                    raise ValueError("--job 已固定研究范围，请勿同时指定 CIK、截止时点、大师、模式、申报或修订参数")
                 job = monitor.job_scope(connection, args.job, include_status=True)
-                args.cik, args.as_of, args.mode = (job[field] for field in ("cik", "as_of", "mode"))
+                args.cik, args.as_of, args.mode, args.master = (job[field] for field in ("cik", "as_of", "mode",
+                                                                                         "master"))
                 args.filing = job["accessions"]
                 args.output = args.output or args.data_dir / "prepared" / f"job-{args.job}.json"
             skills = Skills(args.skills)
@@ -448,7 +483,7 @@ def execute(args):
             spec = load_json(scenarios, decimals=True) if scenarios else None
             sources = fetch_for_research(connection, args) if job is None or job["status"] != "succeeded" else None
             result = codex.prepare(connection, skills, args.cik, args.as_of, args.mode, spec=spec,
-                                   revise=args.revise, accessions=args.filing, job_id=args.job)
+                                   revise=args.revise, accessions=args.filing, job_id=args.job, master=args.master)
             if sources is not None:
                 result = {**result, "filing_text": sources}
             if args.output and result["status"] == "ready":
@@ -458,7 +493,7 @@ def execute(args):
                     raise ValueError("研究材料需要独立的输出文件")
                 request = {
                     "version": 1, "database": str(args.db), "cik": cik_number(args.cik), "as_of": result["as_of"],
-                    "mode": args.mode, "accessions": args.filing, "revise": args.revise,
+                    "master": args.master, "mode": args.mode, "accessions": args.filing, "revise": args.revise,
                     "scenarios": str(scenarios) if scenarios else None,
                 }
                 if args.job is not None:
@@ -467,7 +502,7 @@ def execute(args):
                 evidence = result["research"]["evidence"]
                 quoted = shlex.quote(str(output))
                 draft_option = "" if result.get("reusable_memo_id") else " --draft draft.json"
-                return {**{key: result[key] for key in ("status", "as_of", "research_key", "baseline",
+                return {**{key: result[key] for key in ("status", "as_of", "master", "research_key", "baseline",
                                                         "skills", "draft_version")},
                         **{key: result[key] for key in ("job_id", "reusable_memo_id") if key in result},
                         "output": str(output), "pages": len(codex.pages(result)),
@@ -478,7 +513,7 @@ def execute(args):
                                      f"codex-validate --prepared {quoted}{draft_option}"}
             return result
         if args.command == "show":
-            document = show(connection, args.cik, args.as_of, args.mode, backend=args.backend)
+            document = show(connection, args.cik, args.as_of, args.mode, backend=args.backend, master=args.master)
             return report.render(document) if args.format == "markdown" else document
         if args.command == "scenario-template":
             output = args.output.expanduser().resolve()
@@ -503,6 +538,7 @@ def execute(args):
             client = sec_client(args.data_dir) if args.sync_sec else None
             result = check_watchlist(
                 connection, args.csv, args.as_of, args.mode, client, args.archive_since, backend=args.backend,
+                master=args.master,
             )
             return watch_text(result) if args.format == "text" else result
         if args.command == "screen":
@@ -526,7 +562,8 @@ def execute(args):
             return result
         if args.command == "screen-review":
             result = screen.shortlist_review(connection, load_json(args.report), backend=args.backend, limit=args.limit,
-                                             promotions=load_json(args.promotions) if args.promotions else None)
+                                             promotions=load_json(args.promotions) if args.promotions else None,
+                                             master=args.master)
             if args.promotions_template:
                 target = args.promotions_template.expanduser().resolve()
                 if target in {args.report.resolve(), args.db, args.data_dir / "sec-user-agent"}:

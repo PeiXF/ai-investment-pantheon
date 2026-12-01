@@ -19,6 +19,8 @@ COMPANY_TICKERS_PATH = "/files/company_tickers.json"
 COMPANY_TICKERS_URL = "https://www.sec.gov" + COMPANY_TICKERS_PATH
 PERIODIC_FORMS = {"10-K", "10-Q", "10-K/A", "10-Q/A"}
 EARNINGS_FORMS = {"8-K", "8-K/A"}
+# Definitive proxy statements describe executive pay, performance metrics and related-person transactions.
+PROXY_FORMS = {"DEF 14A"}
 EVENT_ITEMS = {
     "1.01": ("moat", "material_agreement"),
     "1.02": ("moat", "material_agreement_termination"),
@@ -253,13 +255,13 @@ def filing_rows(data, *, cik, source):
         codes = set()
         if form in EARNINGS_FORMS and items is not None and isinstance(items[index], str):
             codes = {item.strip() for item in items[index].split(",")} & EVENT_ITEMS.keys()
-        if form not in PERIODIC_FORMS and not codes:
+        if form not in PERIODIC_FORMS and form not in PROXY_FORMS and not codes:
             continue
         if not ACCESSION.fullmatch(accession):
             raise ValueError("SEC 申报号格式错误")
         filed = iso_date(filed)
-        # Form 8-K reportDate refers to the event, not the financial reporting period.
-        period_end = iso_date(period_end) if period_end and form not in EARNINGS_FORMS else None
+        # Only periodic reports cover a financial period; an 8-K reportDate is the event date.
+        period_end = iso_date(period_end) if period_end and form in PERIODIC_FORMS else None
         timestamp = data.get("acceptanceDateTime")
         accepted = utc_stamp(timestamp[index], naive_zone=NEW_YORK) if timestamp and timestamp[index] else None
         archive = f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{accession.replace('-', '')}"

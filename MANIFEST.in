@@ -1,7 +1,6 @@
 graft docs
 graft examples
 graft scripts
-graft skills/pantheon
 graft plugins/pantheon
 graft tests
 include .agents/plugins/marketplace.json

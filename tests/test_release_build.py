@@ -48,18 +48,16 @@ def test_clean_release_is_reproducible(release_source, tmp_path):
     assert (first / ".agents/plugins/marketplace.json").is_file()
     assert (first / ".claude-plugin/marketplace.json").is_file()
     assert (first / "plugins/pantheon/skills/pantheon/SKILL.md").is_file()
-    assert (first / "skills/pantheon/SKILL.md").is_file()
-    for package in ("pantheon", "pondux", "buffett"):
-        assert (first / package / "__main__.py").is_file()
+    assert not (first / "skills").exists()
+    assert (first / "pantheon/__main__.py").is_file()
     assert (first / "pantheon/skill_resources/masters/buffett/SKILL.md").is_file()
     assert (first / "tests/fixtures/dcf-single.json").is_file()
     for name in ("LICENSE", "COMMERCIAL-LICENSING.md", "THIRD_PARTY_NOTICES.md"):
         source = (ROOT / name).read_bytes()
         assert (first / name).read_bytes() == source
-        for bundle in ("plugins/pantheon", "skills/pantheon", "plugins/pantheon/skills/pantheon"):
+        for bundle in ("plugins/pantheon", "plugins/pantheon/skills/pantheon"):
             assert (first / bundle / name).read_bytes() == source
-    for relative in ("pantheon/cli.py", "skills/pantheon/runtime/pantheon/cli.py",
-                     "plugins/pantheon/skills/pantheon/runtime/pantheon/cli.py"):
+    for relative in ("pantheon/cli.py", "plugins/pantheon/skills/pantheon/runtime/pantheon/cli.py"):
         source = (first / relative).read_text(encoding="utf-8")
         assert f'DEFAULT_SEC_USER_AGENT = "{DEFAULT_SEC_USER_AGENT}"' in source
     with pytest.raises(FileExistsError):

@@ -14,11 +14,15 @@ from ..edgar.sec import EARNINGS_FORMS, PERIODIC_FORMS, cik_number, cutoff_time,
 from ..finance import owner_earnings
 from ..finance.capital_review import build as build_capital_review
 from ..finance.valuation import plan
+from .. import masters
+from ..masters import DEFAULT_MASTER
 from ..skills import PLUGIN_VERSION
 from ..storage import ledger
 from . import business_check, claims, report, text_figures
-from .draft import DRAFT_VERSION, FIGURE_CHECKS, FINDING_KINDS, JUDGMENT_INSTRUCTIONS, RESEARCH_CHECKS
+from .audit import evidence_audit
+from .draft import CORE_FIELDS, DRAFT_VERSION, FIGURE_CHECKS, FINDING_KINDS, JUDGMENT_INSTRUCTIONS, OPTIONAL_FIELDS
 from .draft import DraftValidationError, RESEARCH_STATUSES, SEGMENT_CHECKS, draft_issue, evidence_ids, issues_at
+from .draft import TIER_CHECKS, research_checks
 from .evidence import EVIDENCE_COLLECTIONS, new_disclosure_ids, records
 
 INSTRUCTIONS = """用中文撰写审慎的公司研究底稿，依据所给技能方法和可用证据。
@@ -50,6 +54,9 @@ SEGMENT_FIELDS = ("id", "accession", "tag", "unit", "start", "end", "kind", "val
 SEGMENT_PRIORITY = {"concentration": 0, "segments": 1, "total": 2, "geographic": 3, "products": 4}
 BUSINESS_MODES = {"screen", "moat", "full"}
 OWNER_EARNINGS_MODES = {"financial", "full"}
+PROXY_INSTRUCTIONS = """
+evidence.passages 中标为代理声明（form 为 DEF 14A）的段落来自最近一份最终代理声明，说明高管薪酬的考核指标、年度与长期激励、持股和追回要求，以及关联交易。这是董事会对自身决策的陈述，判断激励时与资本配置核查、股数变化和每股结果对照，看实际行为是否与所奖励的方向一致。没有这类段落时，把查阅代理声明列为补证事项。
+"""
 CAPITAL_INSTRUCTIONS = """
 evidence.capital_checks 为程序复算的历史资本核查。定性推断或缺口可引用实际读到且 ambiguous=false 的 R- 条目。数字由报告单列，claims 继续引用 O- 或 C-。
 选择金额或决策影响最大的资本用途，说明它如何改变继续再投资或返还股东的判断。公司整体增量回报只能作历史线索。复查并购并表、基期景气、税率和投入资本变化，区分总购置额和增长投入、回购支出和实际股数变化。
@@ -207,14 +214,15 @@ def _check(issues, path, validate, *args, ids=(), **kwargs):
         return None
 
 
-def _draft_findings(draft, snapshot, issues):
-    fields = {"status", "findings", "next_evidence", "judgment", "claims", "business_check", "owner_earnings"}
-    shape = "底稿需要 status、findings、next_evidence、judgment、claims、business_check 和 owner_earnings"
+def _draft_findings(draft, snapshot, issues, master):
+    names = [*CORE_FIELDS, *(section.name for section in master.sections)]
+    fields = set(names)
+    shape = f"底稿需要 {'、'.join(names[:-1])} 和 {names[-1]}"
     if not isinstance(draft, dict):
         raise DraftValidationError.at("draft", shape)
     if missing := fields - draft.keys():
         raise DraftValidationError([draft_issue(field, shape) for field in sorted(missing)])
-    for field in sorted(draft.keys() - fields - {"text_figures"}):
+    for field in sorted(draft.keys() - fields - set(OPTIONAL_FIELDS)):
         issues.append(draft_issue(field, f"底稿存在未知字段 {field!r}"))
     if draft["status"] not in RESEARCH_STATUSES:
         issues.append(draft_issue("status", "研究状态只接受研究候选、等待、排除、无法判断"))
@@ -299,7 +307,10 @@ def fit_segment_facts(instructions, evidence, valuation):
     evidence["segment_facts"] = [row for index, row in enumerate(rows) if index in kept]
 
 
-def build_input(connection, skills, cik, as_of, mode, *, spec=None, accessions=()):
+def build_input(connection, skills, cik, as_of, mode, *, spec=None, accessions=(), master=DEFAULT_MASTER):
+    profile = masters.get(master)
+    profile.plan(mode)
+    extras = profile.sources(mode)
     cutoff = cutoff_time(as_of)
     dataset = issuer_scope(connection, cik)
     evidence, _, filings = snapshot_at(connection, cik, as_of, dataset)
@@ -321,17 +332,20 @@ def build_input(connection, skills, cik, as_of, mode, *, spec=None, accessions=(
         valuation = plan(skills, spec, pool, resolve_basis, cutoff, cik=cik, tickers=tickers)
     if valuation:
         include_valuation_basis(evidence, valuation, filings)
-    methods = skills.for_research(mode, valuation=valuation is not None)
+    methods = skills.for_research(mode, valuation=valuation is not None, master=master)
     instructions = INSTRUCTIONS + "\n" + "\n".join(f"## {path}\n{body}" for path, body in methods.items())
     if any(is_earnings_announcement(row) for row in evidence["filings"]):
         instructions += "\n只有读到正文摘录才能分析 8-K 内容。业绩附件是公司公告口径，正式财务数值的可复算主张来自标准事实。"
     if any(row.get("items") for row in evidence["filings"]):
         instructions += "\n管理层、合同或其他 8-K 事件须以正文为据。"
-    instructions += "\n" + JUDGMENT_INSTRUCTIONS + "\n" + RESEARCH_CHECKS + "\n" + FIGURE_CHECKS
+    checks = research_checks([(section.name, section.instructions) for section in profile.sections])
+    instructions += "\n" + JUDGMENT_INSTRUCTIONS + "\n" + checks + "\n" + FIGURE_CHECKS + "\n" + TIER_CHECKS
     if capital_review is not None:
         instructions += "\n" + CAPITAL_INSTRUCTIONS
     if evidence.get("segment_facts"):
         instructions += "\n" + SEGMENT_CHECKS
+    if "proxy" in extras:
+        instructions += "\n" + PROXY_INSTRUCTIONS
     if valuation and valuation.get("price_assessment"):
         instructions += ("\n估值的 price_assessment 用于比较指定情景下的研究优先级。"
                          "根据报价时点、保守价值、压力底线和会改变排序的事实说明取舍。"
@@ -339,11 +353,14 @@ def build_input(connection, skills, cik, as_of, mode, *, spec=None, accessions=(
     # Passages are chosen last so the byte budget matches the prepared materials.
     fit_segment_facts(instructions, evidence, valuation)
     evidence["passages"] = cached_excerpts(connection, cik, filings, mode, accessions=accessions,
-                                           max_bytes=passage_budget(instructions, evidence, valuation))
+                                           max_bytes=passage_budget(instructions, evidence, valuation), extras=extras)
     settings = {
-        "mode": mode, "backend": "codex", "plugin_version": PLUGIN_VERSION, "instruction_hash": digest(instructions),
+        "mode": mode, "master": master, "backend": "codex", "plugin_version": PLUGIN_VERSION,
+        "instruction_hash": digest(instructions),
         "draft_version": DRAFT_VERSION, "method_resources": {path: digest(body) for path, body in methods.items()},
     }
+    if extras:
+        settings["evidence_sources"] = list(extras)
     fingerprint_inputs = {"settings": settings, "evidence": evidence, "valuation": valuation}
     if capital_review is not None:
         fingerprint_inputs["capital_review"] = capital_review
@@ -356,7 +373,8 @@ def research_payload(task, latest, *, monitor_job=None):
     prior = json.loads(latest["document"]) if latest else None
     changes = changes_from(prior, task.evidence, task.settings, task.valuation)
     data = {
-        "cutoff_utc": task.cutoff, "mode": task.settings["mode"], "changes": changes if prior else None,
+        "cutoff_utc": task.cutoff, "mode": task.settings["mode"], "master": task.settings.get("master", DEFAULT_MASTER),
+        "changes": changes if prior else None,
         "evidence": payload_evidence(task.evidence), "valuation": task.valuation,
     }
     if monitor_job is not None:
@@ -373,7 +391,8 @@ def research_payload(task, latest, *, monitor_job=None):
 
 def memo_document(task, latest, changes, draft):
     issues = []
-    indexed = _draft_findings(draft, task.evidence, issues)
+    master = masters.get(task.settings["master"])
+    indexed = _draft_findings(draft, task.evidence, issues, master)
     previous = json.loads(latest["document"]) if latest else None
     verified_claims = _check(issues, "claims", claims.validate_claims, draft["claims"], indexed)
     verified_figures = _check(issues, "text_figures", text_figures.validate, draft.get("text_figures", []), task.evidence)
@@ -384,12 +403,16 @@ def memo_document(task, latest, changes, draft):
     if quality is not None:
         _check_judgment_text(draft, previous, issues)
     business = _check(issues, "business_check", business_check.assess, draft["business_check"], task.evidence)
-    cash = _check(issues, "owner_earnings", owner_earnings.calculate, draft["owner_earnings"], indexed) if (
-        draft["owner_earnings"] is not None or mode in OWNER_EARNINGS_MODES
-    ) else None
+    sections = {
+        section.name: _check(issues, section.name, section.check, draft[section.name], indexed)
+        if draft[section.name] is not None or mode in section.modes else None
+        for section in master.sections
+    }
     if issues:
         raise DraftValidationError(issues)
 
+    audit = evidence_audit(draft, indexed, {section.name: (section.title, sections[section.name])
+                                            for section in master.sections})
     valuation_status = "仅限指定情景" if task.valuation else "未提供估值情景"
     document = {
         "cik": task.evidence["cik"], "as_of": task.cutoff, "fingerprint": task.fingerprint,
@@ -397,16 +420,17 @@ def memo_document(task, latest, changes, draft):
         "evidence": task.evidence, "changes": changes, "snapshot_hash": task.snapshot_hash,
         "valuation": task.valuation, "valuation_status": valuation_status,
         "memo": draft, "quality": quality, "verified_claims": verified_claims,
-        "verified_text_figures": verified_figures,
+        "verified_text_figures": verified_figures, "evidence_audit": audit,
     }
     if task.capital_review is not None:
         document["capital_review"] = task.capital_review
     gaps = list(quality["issues"])
     if mode in BUSINESS_MODES and business["status"] != "ready":
         gaps.extend(business["issues"] or ["缺少有原文依据的商业快筛"])
-    if cash and cash["status"] != "仅限指定情景":
-        gaps.extend(f"股东盈余待核查{item}" for item in cash["missing"])
-    document.update(business_check_quality=business, owner_earnings=cash,
+    for section in master.sections:
+        if (result := sections[section.name]) is not None:
+            gaps.extend(section.gaps(result))
+    document.update(business_check_quality=business, **sections,
                     quality={"status": "partial" if gaps else "ready", "issues": gaps})
     return {**document, "research_status": report.effective_status(document)}
 
@@ -435,13 +459,14 @@ def _check_judgment_text(draft, previous, issues):
 
 def unchanged(task, latest):
     if latest and latest["fingerprint"] == task.fingerprint:
-        return {"status": "unchanged", "memo_id": latest["id"], "as_of": task.cutoff, "model_calls": 0,
+        return {"status": "unchanged", "memo_id": latest["id"], "as_of": task.cutoff,
+                "master": task.settings.get("master", DEFAULT_MASTER), "model_calls": 0,
                 "quality": json.loads(latest["document"]).get("quality", {"status": "legacy"})}
     return None
 
 
-def show(connection, cik, as_of, mode, *, backend="codex"):
-    row = ledger.latest_memo(connection, (cik_number(cik), mode, backend), cutoff_time(as_of))
+def show(connection, cik, as_of, mode, *, backend="codex", master=DEFAULT_MASTER):
+    row = ledger.latest_memo(connection, (cik_number(cik), mode, backend), cutoff_time(as_of), master=master)
     if row is None:
-        raise ValueError("找不到符合截止时间和模式的底稿")
+        raise ValueError("找不到符合截止时间、大师和模式的底稿")
     return {"id": row["id"], "created_at": row["created_at"], **json.loads(row["document"])}

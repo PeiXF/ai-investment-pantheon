@@ -5,7 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from acceptance.blind_review import CRITERIA, analyst_text, archived_pair, blind_pair, fingerprint, read_json, reveal, score_pair
+from acceptance.blind_review import (CRITERIA, analyst_text, archived_pair, blind_pair, fingerprint, pass_mark, read_json,
+                                     reveal, rubric, score_pair, snapshot_sources)
 
 
 MANIFEST = Path(__file__).parents[1] / "acceptance" / "evidence" / "research-quality" / "synthetic-pair.json"
@@ -15,10 +16,10 @@ def prepared():
     return blind_pair(read_json(MANIFEST), seed="repeatable-order-for-tests")
 
 
-def grades_for(packet):
+def grades_for(packet, criteria=CRITERIA):
     return {"packet_sha256": fingerprint(packet), "reviewer": "controlled-fixture", "candidates": {
         label: {"scores": {criterion: {"points": 2, "reason": "模拟一个看中形式的评分人",
-                                        "evidence": ["S-BUSINESS"]} for criterion in CRITERIA},
+                                        "evidence": ["S-BUSINESS"]} for criterion in criteria},
                 "critical_errors": []}
         for label in packet["candidates"]
     }}
@@ -123,3 +124,79 @@ def test_anonymous_text_keeps_operating_and_cash_evidence_without_app_labels():
     assert "2023-01-01 至 2023-12-31 WeightedAverageNumberOfDilutedSharesOutstanding 5 股 [O-shares]" in output
     assert "股东盈余待核对 维持投入的有据区间" in output
     assert "PRIVATE QUALITY LABEL" not in output and "draft_version" not in output
+
+
+def test_munger_pairs_are_graded_on_inversion_and_incentives():
+    packet, _ = blind_pair({**read_json(MANIFEST), "master": "munger"}, seed="munger")
+    criteria, errors = rubric("munger")
+    assert packet["master"] == "munger" and packet["criteria"] == criteria and packet["critical_errors"] == list(errors)
+    assert list(criteria) == ["business_mechanism", "disconfirming_evidence", "inversion", "incentives", "action"]
+    assert {"unsupported_inversion", "unsupported_incentives"} <= set(errors)
+    assert "unsupported_owner_earnings" not in errors
+    assert (pass_mark(len(CRITERIA)), pass_mark(len(criteria))) == (6, 8)
+
+    grades = grades_for(packet, criteria)
+    scored = score_pair(packet, grades)
+    assert scored["master"] == "munger" and scored["pass_mark"] == 8
+    assert all(row["passed"] for row in scored["candidates"].values())
+    with pytest.raises(ValueError, match="5 个维度"):
+        score_pair(packet, grades_for(packet))
+
+    candidate = grades["candidates"]["A"]
+    candidate["critical_errors"] = [{"code": "unsupported_owner_earnings", "reason": "芒格底稿没有该字段。",
+                                     "evidence": []}]
+    with pytest.raises(ValueError, match="规定代码"):
+        score_pair(packet, grades)
+    candidate["critical_errors"] = [{"code": "unsupported_incentives", "reason": "激励判断没有代理声明或资本配置支持。",
+                                     "evidence": ["S-BUSINESS"]}]
+    assert score_pair(packet, grades)["candidates"]["A"]["passed"] is False
+
+    # Seven of ten points fails a five-criterion rubric even when no criterion scores zero.
+    candidate["critical_errors"] = []
+    for code in ("business_mechanism", "inversion", "incentives"):
+        candidate["scores"][code]["points"] = 1
+    result = score_pair(packet, grades)["candidates"]["A"]
+    assert (result["total"], result["passed"]) == (7, False)
+
+
+def test_a_packet_must_carry_its_masters_current_rubric():
+    packet, _ = blind_pair({**read_json(MANIFEST), "master": "munger"}, seed="munger")
+    packet["criteria"] = rubric()[0]
+    with pytest.raises(ValueError, match="评分维度"):
+        score_pair(packet, grades_for(packet, CRITERIA))
+
+
+def test_anonymous_text_shows_each_masters_own_sections():
+    memo = {"status": "等待", "findings": [], "next_evidence": []}
+    output = analyst_text({"memo": memo, "settings": {"master": "munger"},
+                           "inversion": {"status": "ready", "text": "最大客户改用自建方案。", "citations": ["T-risk"]},
+                           "incentives": {"status": "missing"}})
+    assert "反向检验：最大客户改用自建方案。 [T-risk]" in output and "激励检验：待补证" in output
+    assert "股东盈余" not in output
+
+
+def test_archive_pairs_memos_of_one_master_and_keeps_capital_checks(tmp_path):
+    database = tmp_path / "research.sqlite3"
+    cutoff = "2025-03-13T03:59:59+00:00"
+    check = {"id": "R-buyback", "label": "2024 财年资本配置", "section": "capital_allocation",
+             "available_at": cutoff, "ambiguous": False, "metrics": {"repurchases": {"value": "10"}}}
+    with sqlite3.connect(database) as connection:
+        connection.execute("CREATE TABLE memo (id INTEGER, cik TEXT, master TEXT, mode TEXT, as_of TEXT, document TEXT)")
+        for identifier, master in ((1, "munger"), (2, "munger"), (3, "buffett")):
+            document = {"settings": {"master": master}, "evidence": {"capital_checks": [check], "passages": [
+                {"id": "T-release", "label": "业绩附件", "text": "release", "available_at": cutoff}]},
+                "memo": {"status": "等待", "findings": [{"text": f"claim {identifier}", "citations": ["R-buyback"]}],
+                         "next_evidence": ["查代理声明。"]}}
+            connection.execute("INSERT INTO memo VALUES (?, ?, ?, ?, ?, ?)",
+                               (identifier, "0000000001", master, "full", cutoff, json.dumps(document)))
+
+    manifest = archived_pair(database, 1, 2)
+    assert manifest["case_id"] == "cik-0000000001-munger-full" and manifest["master"] == "munger"
+    assert "反向检验、激励检验" in manifest["task"]
+    assert manifest["sources"]["R-buyback"]["metrics"] == check["metrics"]
+    assert (manifest["sources"]["R-buyback"]["tier"], manifest["sources"]["T-release"]["tier"]) == (1, 2)
+    packet, _ = blind_pair(manifest, seed="archive")
+    assert packet["criteria"] == rubric("munger")[0]
+    with pytest.raises(ValueError, match="同一大师"):
+        archived_pair(database, 1, 3)
+    assert snapshot_sources({"capital_checks": [check]})["R-buyback"]["kind"] == "capital_checks"
