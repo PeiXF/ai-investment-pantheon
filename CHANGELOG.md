@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- License the project under MIT, including the Python package and Marketplace plugin distributions. Accept new contributions under the same license and retire the CLA workflow.
+
 ## 2.1.0 · 2026-12-01
 
 - Add the investment committee. Without a named master, the `pantheon` research entry convenes every master that supports the research mode; `--members` picks at least two. Python prepares one evidence package for all members, including any extra evidence a member asks for, such as Munger's proxy statements, so the conclusions can be compared. Each member writes its own memo with its own skill and checked sections, without seeing the others: Claude Code runs one subagent per member in parallel, and Codex writes the members one after another in the same chat, where independence rests on the order of the steps. Python then extracts each member's research status, confidence, conclusion, strongest counterevidence and what would change the view, counts the votes, and gives them to a chair, who explains the consensus and the disagreements. The chair cites only evidence the members cited, must record a disagreement whenever the members' statuses differ, and does not issue a status of its own. New commands: `committee-prepare`, `committee-validate`, `committee-chair`, `committee-save` and `committee-show`.

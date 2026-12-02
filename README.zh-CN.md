@@ -5,7 +5,7 @@
 <p align="center"><strong>多元投资视角，同一套证据标准。</strong></p>
 <p align="center">借鉴沃伦·巴菲特、查理·芒格等投资大师公开研究方法的 AI 投资委员会。<br>以 SEC 披露为证据，以可复算的财务分析为基础。</p>
 <p align="center">
-  <a href="LICENSE"><img alt="License: AGPL-3.0-only" src="https://img.shields.io/badge/license-AGPL--3.0--only-142821"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-142821"></a>
   <a href="#python-cli"><img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10%2B-CFA15B"></a>
   <a href="#codex-marketplace"><img alt="Codex" src="https://img.shields.io/badge/Codex-plugin-142821"></a>
   <a href="#claude-code-marketplace"><img alt="Claude Code" src="https://img.shields.io/badge/Claude%20Code-plugin-BB8253"></a>
@@ -243,8 +243,8 @@ pantheon monitor-status --format text
 
 ## 贡献与许可证
 
-欢迎反馈问题与提交 PR。合并外部贡献前，权利人须授权项目按 AGPL 与单独商业条款分发该贡献，贡献者保留版权。[贡献指南](CONTRIBUTING.md) · [贡献者许可协议](CLA.md)
+欢迎反馈问题与提交 PR。请参阅[贡献指南](CONTRIBUTING.md)，了解如何按 MIT 许可证提交改动。
 
-Copyright © 2026 Pei Xianfeng. 公开版采用 [AGPL-3.0-only](LICENSE)，允许遵守其条款的商业使用；另有书面协议形式的[商业授权](COMMERCIAL-LICENSING.md)。[第三方资料说明](THIRD_PARTY_NOTICES.md)。
+Copyright © 2026 Pei Xianfeng。本版本按 [MIT 许可证](LICENSE)发布，此前发布的版本继续适用各自附带的许可证。请参阅[第三方资料说明](THIRD_PARTY_NOTICES.md)。
 
 > AI Investment Pantheon 为独立项目，与其研究公开投资方法的投资人及机构无关联，未获其认可或授权。研究结果仅供参考，不构成个性化投资建议。投资决策由使用者自行负责。
