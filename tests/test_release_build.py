@@ -52,7 +52,8 @@ def test_clean_release_is_reproducible(release_source, tmp_path):
     assert (first / "pantheon/__main__.py").is_file()
     assert (first / "pantheon/skill_resources/masters/buffett/SKILL.md").is_file()
     assert (first / "tests/fixtures/dcf-single.json").is_file()
-    for name in ("LICENSE", "COMMERCIAL-LICENSING.md", "THIRD_PARTY_NOTICES.md"):
+    assert (first / "LICENSE").read_text(encoding="utf-8").startswith("MIT License\n")
+    for name in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
         source = (ROOT / name).read_bytes()
         assert (first / name).read_bytes() == source
         for bundle in ("plugins/pantheon", "plugins/pantheon/skills/pantheon"):

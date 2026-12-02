@@ -2,6 +2,8 @@
 
 import json
 import re
+import socket
+import ssl
 import time
 from datetime import date, datetime, time as wall_time, timedelta, timezone
 from decimal import Decimal
@@ -76,6 +78,23 @@ def resolve_company(client, query):
         raise ValueError("SEC 公司目录格式异常")
     companies = [{"cik": cik_number(entry["cik_str"]), "ticker": entry["ticker"], "name": entry["title"]}
                  for entry in entries.values()]
+    return company_matches(companies, query, COMPANY_TICKERS_URL)
+
+
+def resolve_cached_company(rows, query):
+    """Only use issuer identities from earlier live SEC syncs."""
+    companies = [
+        {"cik": row["cik"], "ticker": ticker, "name": row["name"], "fetched_at": row["fetched_at"]}
+        for row in rows
+        for ticker in json.loads(row["tickers"])
+    ]
+    return company_matches(companies, query, "sec_cache")
+
+
+def company_matches(companies, query, source):
+    query = query.strip()
+    if not query:
+        raise ValueError("请提供公司名称、股票代码或 CIK")
     term = query.casefold()
     if query.isascii() and query.isdecimal():
         cik = cik_number(query)
@@ -89,7 +108,7 @@ def resolve_company(client, query):
     matches.sort(key=lambda company: (company["ticker"], company["cik"]))
     status = {0: "not_found", 1: "resolved"}.get(len(matches), "ambiguous")
     return {"status": status, "query": query, "matches": matches[:10], "total_matches": len(matches),
-            "source": COMPANY_TICKERS_URL}
+            "source": source}
 
 
 def iso_date(value):
@@ -150,6 +169,26 @@ class NoRedirects(HTTPRedirectHandler):
         return None
 
 
+class SecRequestError(ValueError):
+    def __init__(self, url, category, detail):
+        self.category = category
+        endpoint = urlsplit(url)
+        super().__init__(f"SEC {detail}：{endpoint.hostname}{endpoint.path}")
+
+
+def connection_failure(error):
+    reason = error.reason if isinstance(error, URLError) else error
+    if isinstance(reason, socket.gaierror):
+        return "dns", "DNS 解析失败，请检查当前执行环境的 DNS 和出站联网权限", reason.errno == socket.EAI_AGAIN
+    if isinstance(reason, PermissionError):
+        return "permission", "连接权限被拒绝，请检查当前执行环境的出站联网权限", False
+    if isinstance(reason, ssl.SSLError):
+        return "tls", "TLS 连接失败，请检查证书信任链和 HTTPS 代理", not isinstance(reason, ssl.SSLCertVerificationError)
+    if isinstance(reason, TimeoutError):
+        return "timeout", "请求超时，请检查网络和 HTTPS 代理", True
+    return "network", "连接失败，请检查网络和 HTTPS 代理", True
+
+
 class SecHTTP:
     dataset = "sec"
 
@@ -166,7 +205,10 @@ class SecHTTP:
     def get(self, path):
         url = COMPANY_TICKERS_URL if path == COMPANY_TICKERS_PATH else SEC + path
         raw = self._fetch(url, path, "application/json", MAX_JSON_BYTES)
-        return json.loads(raw, parse_float=Decimal, parse_constant=reject_constant)
+        try:
+            return json.loads(raw, parse_float=Decimal, parse_constant=reject_constant)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            raise SecRequestError(url, "response", "返回了无效 JSON，请检查代理或网络认证页面") from None
 
     def get_archive(self, path):
         if not ARCHIVE_PATH.fullmatch(path):
@@ -195,7 +237,10 @@ class SecHTTP:
                 retry_after = error.headers.get("Retry-After", "")
                 error.close()
                 if error.code not in (408, 429, 500, 502, 503, 504) or attempt + 1 == self.attempts:
-                    raise ValueError(f"SEC HTTP {error.code}：{path}") from None
+                    hint = {403: "，请核查 SEC 联系方式、访问策略和请求频率",
+                            407: "，请检查代理身份验证",
+                            429: "，请求已被限流"}.get(error.code, "")
+                    raise SecRequestError(url, "http", f"HTTP {error.code}{hint}") from None
                 if retry_after.isdigit():
                     backoff = max(backoff, int(retry_after))
                 elif retry_after:
@@ -205,10 +250,11 @@ class SecHTTP:
                     except (TypeError, ValueError, OverflowError):
                         pass
                 if backoff > 60:
-                    raise ValueError(f"SEC 要求等待 {backoff:.0f} 秒后再试：{path}") from None
-            except (URLError, TimeoutError, ConnectionError, IncompleteRead) as error:
-                if attempt + 1 == self.attempts:
-                    raise ValueError(f"SEC 连接失败：{path}（{type(error).__name__}）") from None
+                    raise SecRequestError(url, "http", f"要求等待 {backoff:.0f} 秒后再试") from None
+            except (OSError, IncompleteRead) as error:
+                category, detail, retry = connection_failure(error)
+                if not retry or attempt + 1 == self.attempts:
+                    raise SecRequestError(url, category, detail) from None
             self.sleep(backoff)
         raise RuntimeError("SEC 重试次数必须大于零")
 

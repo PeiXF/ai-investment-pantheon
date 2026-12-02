@@ -5,7 +5,7 @@
 <p align="center"><strong>Many perspectives. One evidence-driven investment process.</strong></p>
 <p align="center">An AI investment committee inspired by the published investment methods of Warren Buffett, Charlie Munger, and other great investors.<br>Grounded in SEC filings and reproducible financial analysis.</p>
 <p align="center">
-  <a href="LICENSE"><img alt="License: AGPL-3.0-only" src="https://img.shields.io/badge/license-AGPL--3.0--only-142821"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-142821"></a>
   <a href="#python-cli"><img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10%2B-CFA15B"></a>
   <a href="#codex-marketplace"><img alt="Codex" src="https://img.shields.io/badge/Codex-plugin-142821"></a>
   <a href="#claude-code-marketplace"><img alt="Claude Code" src="https://img.shields.io/badge/Claude%20Code-plugin-BB8253"></a>
@@ -243,8 +243,8 @@ The [sample list](examples/us-large-cap.csv) is a snapshot from November 23, 202
 
 ## Contributing and license
 
-Bug reports and pull requests are welcome. Before external contributions are merged, rights holders must grant permission for distribution under AGPL and separate commercial terms, while retaining copyright. See [Contributing](CONTRIBUTING.md) and the [CLA](CLA.md).
+Bug reports and pull requests are welcome. See the [contribution guide](CONTRIBUTING.md) for how to submit changes under the MIT License.
 
-Copyright © 2026 Pei Xianfeng. The public edition is licensed under [AGPL-3.0-only](LICENSE), which permits commercial use subject to its terms. A [separate commercial license](COMMERCIAL-LICENSING.md) is available by written agreement. [Third-party notices](THIRD_PARTY_NOTICES.md).
+Copyright © 2026 Pei Xianfeng. This version is available under the [MIT License](LICENSE). Earlier releases retain the licenses included with those releases. See the [third-party notices](THIRD_PARTY_NOTICES.md).
 
 > AI Investment Pantheon is independent of the investors and organizations whose published methods it studies. It is not affiliated with or endorsed by them. Outputs are informational, not personalized investment advice. Users are responsible for their investment decisions.

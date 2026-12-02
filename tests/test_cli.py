@@ -27,6 +27,48 @@ def test_sec_contact_defaults_and_overrides(tmp_path, monkeypatch):
     assert cli.sec_client(config.parent).user_agent == "Other Project other@example.com"
 
 
+def test_doctor_checks_each_sec_host_only_when_requested(tmp_path, monkeypatch, capsys):
+    calls = []
+
+    def get(client, path):
+        calls.append(path)
+        if path == cli.COMPANY_TICKERS_PATH:
+            raise cli.SecRequestError(f"https://www.sec.gov{path}", "dns", "DNS 解析失败")
+        return {"cik": "0000320193"}
+
+    monkeypatch.setattr(cli.SecHTTP, "get", get)
+    args = ["--data-dir", str(tmp_path), "doctor"]
+    assert cli.main(args) == 0
+    assert "sec_connection" not in json.loads(capsys.readouterr().out)
+    assert not calls
+    assert cli.main([*args, "--check-sec"]) == 1
+    checks = json.loads(capsys.readouterr().out)["sec_connection"]
+    assert checks["www.sec.gov"]["category"] == "dns"
+    assert checks["data.sec.gov"] == {"status": "ok"}
+    assert len(calls) == 2
+
+
+def test_cached_resolve_uses_only_previously_synced_sec_issuers(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(cli, "sec_client", lambda *_args, **_kwargs: pytest.fail("unexpected SEC request"))
+    args = ["--data-dir", str(tmp_path), "resolve", "AMZN", "--cached-only"]
+    assert cli.main(args) == 0
+    assert json.loads(capsys.readouterr().out)["status"] == "not_found"
+    db = tmp_path / "research.sqlite3"
+    assert not db.exists()
+    with cli.database(db) as connection:
+        with connection:
+            connection.executemany(
+                "INSERT INTO company (cik, name, tickers, exchanges, dataset, fetched_at) VALUES (?, ?, ?, '[]', ?, ?)",
+                [("0001018724", "AMAZON COM INC", '["AMZN"]', "sec", "2026-12-01T10:00:00+00:00"),
+                 ("9999999999", "AMAZON TEST", '["AMZN"]', "fixture", "2026-12-01T10:00:00+00:00")],
+            )
+    assert cli.main(args) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["status"] == "resolved" and result["source"] == "sec_cache"
+    assert result["matches"] == [{"cik": "0001018724", "ticker": "AMZN", "name": "AMAZON COM INC",
+                                  "fetched_at": "2026-12-01T10:00:00+00:00"}]
+
+
 @pytest.mark.parametrize("reply, source", [("reader+sec@example.org", "file"), ("", "default")])
 def test_first_live_lookup_remembers_contact_choice(tmp_path, monkeypatch, capsys, reply, source):
     monkeypatch.delenv("SEC_USER_AGENT", raising=False)
