@@ -1,13 +1,17 @@
 import io
 import json
+import socket
 from pathlib import Path
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 
 import pytest
 
 from pantheon.storage.db import database
 from pantheon.edgar.facts import facts_at, filings_at
-from pantheon.edgar.sec import COMPANY_TICKERS_URL, SecFixture, SecHTTP, filing_rows, is_earnings_announcement, resolve_company, sync
+from pantheon.edgar.sec import (
+    COMPANY_TICKERS_PATH, COMPANY_TICKERS_URL, SecFixture, SecHTTP, SecRequestError, filing_rows,
+    is_earnings_announcement, resolve_company, sync,
+)
 
 CIK = "9999999999"
 EXAMPLES = Path(__file__).resolve().parents[1] / "tests/fixtures/sec"
@@ -137,6 +141,24 @@ def test_http_retries_and_identity():
     assert client.get("/submissions/test.json") == {"ok": True}
     assert opener.calls == 2
     assert waits[0] == 2
+
+
+@pytest.mark.parametrize("dns_errno, expected_calls", [(socket.EAI_NONAME, 1), (socket.EAI_AGAIN, 4)])
+def test_dns_failure_reports_the_endpoint_and_only_retries_temporary_failures(dns_errno, expected_calls):
+    class BrokenDNS:
+        calls = 0
+
+        def open(self, request, timeout):
+            self.calls += 1
+            raise URLError(socket.gaierror(dns_errno, "private proxy details"))
+
+    opener = BrokenDNS()
+    client = SecHTTP("Tests tests@example.invalid", opener=opener, sleep=lambda _: None)
+    with pytest.raises(SecRequestError, match=r"DNS 解析失败.*www\.sec\.gov/files/company_tickers\.json") as exc:
+        client.get(COMPANY_TICKERS_PATH)
+    assert exc.value.category == "dns"
+    assert "private proxy details" not in str(exc.value)
+    assert opener.calls == expected_calls
 
 
 def test_resolve_company_uses_sec_directory_and_preserves_ambiguity():

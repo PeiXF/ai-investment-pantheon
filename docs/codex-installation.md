@@ -40,6 +40,10 @@ codex plugin add pantheon@pantheon
 
 新安装默认把研究底稿、证据和运行历史保存在 `~/.pantheon/research.sqlite3`。已有数据可能继续使用旧路径。用 `storage` 查看实际位置，也可用 `PANTHEON_DATA_DIR` 选择可写的持久路径。 [存储与恢复说明](usage.md#持久数据与恢复研究)
 
+### SEC 连接排查
+
+在运行研究的同一环境中执行 `pantheon doctor --check-sec`。从插件源码运行时，用 `python3 -I -B plugins/pantheon/skills/pantheon/scripts/pantheon_cli.py doctor --check-sec`。命令分别报告 `www.sec.gov` 的公司目录和 `data.sec.gov` 的数据 API。若宿主限制联网，通过其权限设置授权访问这两个 HTTPS 域名，再运行原命令。已同步的公司可以在同一研究库中用 `resolve AMZN --cached-only` 离线查找，缓存可用时按已入库申报日期继续研究。
+
 ## 更新和卸载
 
 **本地来源。** 在原目录更新源码快照或 Git 工作副本后，再运行 `codex plugin add pantheon@pantheon`。桌面应用重启后可读取更新的本地来源。用 CLI 更新前需在 CLI 注册该目录。打开新 Codex 会话使用更新后的版本。

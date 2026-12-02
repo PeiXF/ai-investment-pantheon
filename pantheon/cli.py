@@ -13,7 +13,10 @@ from . import masters
 from .common import load_json, reject_constant
 from .edgar.facts import facts_at, filings_at
 from .edgar.filing_text import fetch_filing_text
-from .edgar.sec import ACCESSION, SecFixture, SecHTTP, cik_number, cutoff_display, resolve_company, sync
+from .edgar.sec import (
+    ACCESSION, COMPANY_TICKERS_PATH, SecFixture, SecHTTP, SecRequestError, cik_number, cutoff_display,
+    resolve_cached_company, resolve_company, sync,
+)
 from .finance import scenario_template
 from .finance.valuation import calculate
 from .monitoring import scheduler as monitor
@@ -120,7 +123,7 @@ def prompt_sec_contact(data_dir):
             return
 
 
-def sec_client(data_dir, *, optional=False):
+def sec_client(data_dir, *, optional=False, attempts=4):
     source, user_agent = read_sec_contact(data_dir)
     if source == "default" and user_agent and not (data_dir / "sec-contact-deferred").exists():
         if sys.stdin.isatty() and sys.stderr.isatty():
@@ -131,7 +134,7 @@ def sec_client(data_dir, *, optional=False):
     if optional and not user_agent:
         return None
     try:
-        return SecHTTP(user_agent)
+        return SecHTTP(user_agent, attempts=attempts)
     except ValueError:
         contact = data_dir / "sec-user-agent"
         raise ValueError(
@@ -139,6 +142,19 @@ def sec_client(data_dir, *, optional=False):
             f"  mkdir -p {shlex.quote(str(data_dir))} && printf '%s\\n' '你的项目名 you@example.com' > "
             f"{shlex.quote(str(contact))}\n也可以改为设置环境变量 SEC_USER_AGENT。"
         ) from None
+
+
+def check_sec_connection(data_dir):
+    client = sec_client(data_dir, attempts=1)
+    checks = {}
+    for host, path in (("www.sec.gov", COMPANY_TICKERS_PATH), ("data.sec.gov", "/submissions/CIK0000320193.json")):
+        try:
+            client.get(path)
+        except SecRequestError as error:
+            checks[host] = {"status": "failed", "category": error.category, "message": str(error)}
+        else:
+            checks[host] = {"status": "ok"}
+    return checks
 
 
 def accession_number(value):
@@ -411,7 +427,8 @@ def parser():
     root.add_argument("--data-dir", type=Path, default=default_data_dir(), help="持久数据与 SEC 联系配置目录")
     root.add_argument("--db", type=Path, help="覆盖数据目录下的 SQLite 文件")
     sub = root.add_subparsers(dest="command", required=True)
-    sub.add_parser("doctor", help="检查研究技能和 SEC 联系配置")
+    doctor = sub.add_parser("doctor", help="检查研究技能、SEC 联系配置和联网状态")
+    doctor.add_argument("--check-sec", action="store_true", help="请求 SEC 官方域名以验证联网状态")
     contact = sub.add_parser("sec-contact", help="Set your SEC contact email or continue with the default")
     choice = contact.add_mutually_exclusive_group()
     choice.add_argument("email", nargs="?", help="Email to use for SEC requests")
@@ -421,6 +438,7 @@ def parser():
     value.add_argument("scenario", type=Path)
     resolve = sub.add_parser("resolve", help="从 SEC 公司目录查找 CIK")
     resolve.add_argument("query", help="公司名称、股票代码或 CIK")
+    resolve.add_argument("--cached-only", action="store_true", help="只在本地已同步的 SEC 发行人中查找")
     sub.add_parser("storage", help="显示持久数据的实际路径")
     sub.add_parser("masters", help="列出可选的投资大师、对应 Skill 和支持的研究模式")
     audit = sub.add_parser("audit", help="汇总已保存底稿的完成度和证据等级，按大师比较")
@@ -596,7 +614,10 @@ def execute(args):
         contact = sec_contact_status(args.data_dir)
         if contact["needs_choice"]:
             contact["note"] = SEC_CONTACT_HINT
-        return {"skills": Skills(args.skills).check(), "sec_contact": contact}
+        result = {"skills": Skills(args.skills).check(), "sec_contact": contact}
+        if args.check_sec:
+            result["sec_connection"] = check_sec_connection(args.data_dir)
+        return result
     if args.command == "sec-contact":
         if args.email is not None:
             set_sec_email(args.data_dir, args.email)
@@ -613,7 +634,10 @@ def execute(args):
     if args.command == "value":
         return calculate(Skills(args.skills), load_json(args.scenario, decimals=True))
     if args.command == "resolve":
-        return resolve_company(sec_client(args.data_dir), args.query)
+        if not args.cached_only:
+            return resolve_company(sec_client(args.data_dir), args.query)
+        if not args.db.is_file():
+            return resolve_cached_company((), args.query)
     if args.command == "monitor":
         return execute_schedule(args)
     if args.command == "codex-page":
@@ -623,6 +647,9 @@ def execute(args):
     if args.command in ("committee-validate", "committee-chair", "committee-save"):
         return execute_committee(args)
     with database(args.db) as connection:
+        if args.command == "resolve":
+            rows = connection.execute("SELECT cik, name, tickers, fetched_at FROM company WHERE dataset = 'sec'")
+            return resolve_cached_company(rows, args.query)
         if args.command == "sync":
             client = SecFixture(args.fixture) if args.fixture else sec_client(args.data_dir)
             return sync(connection, client, args.cik, archive_since=args.archive_since)
@@ -800,6 +827,8 @@ def main(argv=None):
         result = execute(args)
         if result is not None:
             print(result if isinstance(result, str) else json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
+        if args.command == "doctor" and args.check_sec:
+            return int(any(check["status"] == "failed" for check in result["sec_connection"].values()))
         if args.command == "codex-validate" and result["status"] in {"invalid", "stale"}:
             return 1
         if args.command in ("committee-validate", "committee-chair") and result["status"] not in {"valid", "ready"}:
