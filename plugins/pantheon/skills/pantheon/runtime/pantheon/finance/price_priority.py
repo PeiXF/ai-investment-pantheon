@@ -12,6 +12,8 @@ MAX_QUOTE_AGE_DAYS = 7
 ROBUST_MARGIN_PCT = Decimal("20")
 PRIORITY_FIELDS = {"conservative_scenario", "downside_scenario", "quote"}
 QUOTE_FIELDS = {"cik", "ticker", "currency", "price", "as_of", "source", "kind"}
+# A third-party quote records the data license that permits its use; only then is it evidence (Q-).
+OPTIONAL_QUOTE_FIELDS = {"license"}
 TICKER = re.compile(r"[A-Z][A-Z0-9.-]{0,19}")
 DATE_ONLY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 RANK = {"robust_margin": 0, "thin_margin": 1, "price_unverified": 2, "stress_failed": 3, "no_margin": 4}
@@ -48,16 +50,16 @@ def _ticker_key(value):
     return value.upper().replace(".", "-")
 
 
-def normalize_priority(value, *, cik, tickers, cutoff):
-    """Canonicalize a USD quote tied to the researched issuer and common-share symbol."""
-    if not isinstance(value, dict) or value.keys() != PRIORITY_FIELDS:
-        raise ValueError("价格排序需要保守情景名、下行情景名及结构化报价")
-    names = [value[field] for field in ("conservative_scenario", "downside_scenario")]
-    if any(not isinstance(name, str) or not name.strip() or len(name) > 80 for name in names) or names[0] == names[1]:
-        raise ValueError("价格排序需要两项不同的保守与下行情景")
-    quote = value["quote"]
-    if not isinstance(quote, dict) or quote.keys() != QUOTE_FIELDS:
-        raise ValueError("报价需要 CIK、证券代码、币种、正价格、时点、来源及类型")
+def normalize_quote(quote, *, cik, tickers, cutoff):
+    """Canonicalize a USD quote tied to the researched issuer and common-share symbol.
+
+    `license` is optional: a third-party quote that records its data license also enters the evidence as Q-.
+    """
+    if not isinstance(quote, dict) or quote.keys() - OPTIONAL_QUOTE_FIELDS != QUOTE_FIELDS:
+        raise ValueError("报价需要 CIK、证券代码、币种、正价格、时点、来源及类型，可另附数据授权 license")
+    terms = quote.get("license")
+    if terms is not None and (not isinstance(terms, str) or not terms.strip() or len(terms) > 300):
+        raise ValueError("报价的数据授权 license 应为 1–300 字符的说明，未取得授权时留空")
     symbol = quote["ticker"]
     if (not isinstance(symbol, str) or not TICKER.fullmatch(symbol.upper())
             or _ticker_key(symbol) not in {_ticker_key(item) for item in tickers}
@@ -87,8 +89,26 @@ def normalize_priority(value, *, cik, tickers, cutoff):
         raise ValueError("报价时点应为日期或带时区的 ISO 时间") from error
     if when > cutoff_time(cutoff):
         raise ValueError("报价时点晚于研究截止")
-    return {**value, "quote": {**quote, "cik": cik_number(cik), "ticker": _ticker_key(symbol),
-                               "price": _decimal_text(price), "as_of": as_of if DATE_ONLY.fullmatch(as_of) else when}}
+    normalized = {**quote, "cik": cik_number(cik), "ticker": _ticker_key(symbol), "price": _decimal_text(price),
+                  "as_of": as_of if DATE_ONLY.fullmatch(as_of) else when}
+    if terms is None:
+        normalized.pop("license", None)
+    return normalized
+
+
+def quote_age_days(quote, cutoff):
+    """Calendar days in New York between a normalized quote and the research cutoff."""
+    return (_local_date(cutoff_time(cutoff)) - _local_date(cutoff_time(quote["as_of"]))).days
+
+
+def normalize_priority(value, *, cik, tickers, cutoff):
+    """Canonicalize the two designated scenarios and their shared quote."""
+    if not isinstance(value, dict) or value.keys() != PRIORITY_FIELDS:
+        raise ValueError("价格排序需要保守情景名、下行情景名及结构化报价")
+    names = [value[field] for field in ("conservative_scenario", "downside_scenario")]
+    if any(not isinstance(name, str) or not name.strip() or len(name) > 80 for name in names) or names[0] == names[1]:
+        raise ValueError("价格排序需要两项不同的保守与下行情景")
+    return {**value, "quote": normalize_quote(value["quote"], cik=cik, tickers=tickers, cutoff=cutoff)}
 
 
 def _profile(entry, price):
@@ -172,7 +192,7 @@ def assess(valuation, *, cik, ticker, cutoff):
     except ValueError as error:
         return {**result, "quote_status": "invalid", "reason": str(error), "code": "invalid_priority"}
     quote = normalized["quote"]
-    age = (_local_date(cutoff_time(cutoff)) - _local_date(cutoff_time(quote["as_of"]))).days
+    age = quote_age_days(quote, cutoff)
     result.update(quote=quote, quote_age_days=age,
                   conservative_scenario=normalized["conservative_scenario"], downside_scenario=normalized["downside_scenario"])
     if age > MAX_QUOTE_AGE_DAYS:

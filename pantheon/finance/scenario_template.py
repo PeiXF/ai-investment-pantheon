@@ -7,7 +7,7 @@ from ..common import now
 from ..edgar.facts import facts_at
 from ..edgar.sec import cik_number, cutoff_time
 from .metrics import extract_metrics
-from .price_priority import QUOTE_FIELDS, rules as price_rules
+from .price_priority import OPTIONAL_QUOTE_FIELDS, QUOTE_FIELDS, rules as price_rules
 
 BASIS_KEYS = ("accession", "taxonomy", "tag", "unit", "start", "end", "value")
 SHARE_TAGS = (("dei", "EntityCommonStockSharesOutstanding"), ("us-gaap", "CommonStockSharesOutstanding"))
@@ -18,6 +18,8 @@ NOTES = (
     "annual_cash_flows（预测期现金流，长度即预测年数）、discount_rate、terminal 的终值假设和 assumptions 需要操作方填写，程序不代填。",
     "share_count 取最近可见的流通股数。cash_flow_type 默认 FCFE；改用 FCFF 时请填写 equity_adjustments，例如负的净债务。",
     "需要价格排序时，补一个下行情景，把 priority 写成 {conservative_scenario, downside_scenario, quote}，quote 按 quote_template 填写。",
+    "只需要报价时，把 quote_template 填好后放在顶层 quote。第三方行情须在 license 写明数据授权，报价才作为 Q- 证据进入证据包；"
+    "license 留空时报价只用于价格排序。",
 )
 
 
@@ -130,7 +132,7 @@ def build(connection, cik, as_of):
     tickers = json.loads(company["tickers"])
     scenarios = [_skeleton(name, share_count, [candidate] if candidate and name == "基准情景" else [])
                  for name in SCENARIOS]
-    quote = dict.fromkeys(sorted(QUOTE_FIELDS))
+    quote = dict.fromkeys(sorted(QUOTE_FIELDS | OPTIONAL_QUOTE_FIELDS))
     quote.update(cik=cik, ticker=tickers[0] if tickers else None, currency="USD", kind="close")
     return {
         "currency": "USD", "basis": basis, "scenarios": scenarios,
@@ -176,4 +178,7 @@ def missing_fields(spec):
             fields.extend(f"quote.{key}" for key in sorted(QUOTE_FIELDS) if quote.get(key) is None)
         if fields:
             gaps.append("「priority」" + "、".join(fields))
+    if isinstance(quote := spec.get("quote"), dict):
+        if fields := [f"quote.{key}" for key in sorted(QUOTE_FIELDS) if quote.get(key) is None]:
+            gaps.append("「quote」" + "、".join(fields))
     return gaps

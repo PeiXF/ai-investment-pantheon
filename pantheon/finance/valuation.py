@@ -5,7 +5,7 @@ import sys
 from decimal import Decimal, InvalidOperation
 
 from ..edgar.facts import CFO
-from .price_priority import assess as assess_priority, normalize_priority
+from .price_priority import QUOTE_FIELDS, assess as assess_priority, normalize_priority, normalize_quote
 from .scenario_template import missing_fields
 from ..edgar.sec import cutoff_time
 from ..skills import DCF_SCRIPT, VALUATION
@@ -109,6 +109,22 @@ def _priority_share_counts(basis):
     return counts
 
 
+def _shared_quote(spec, priority, *, cik, tickers, cutoff):
+    """The one quote of a scenario file: top-level `quote`, the price-priority quote, or both when they agree."""
+    quote = normalize_quote(spec["quote"], cik=cik, tickers=tickers, cutoff=cutoff) if "quote" in spec else None
+    if priority is None:
+        return quote
+    shared = priority["quote"]
+    if quote is None:
+        return shared
+    if any(quote[key] != shared[key] for key in QUOTE_FIELDS):
+        raise ValueError("情景文件的 quote 与 priority.quote 须为同一报价")
+    terms = {quote.get("license"), shared.get("license")} - {None}
+    if len(terms) > 1:
+        raise ValueError("同一报价只能记录一项数据授权")
+    return {**shared, **({"license": terms.pop()} if terms else {})}
+
+
 def plan(skills, spec, evidence, resolve_basis, cutoff, *, cik=None, tickers=()):
     """Validate human-supplied assumptions and attach point-in-time basis before calculating."""
     if not isinstance(spec, dict) or spec.get("currency") != "USD":
@@ -122,6 +138,9 @@ def plan(skills, spec, evidence, resolve_basis, cutoff, *, cik=None, tickers=())
     if not isinstance(scenarios, list) or not 1 <= len(scenarios) <= 5:
         raise ValueError("需要 1–5 个有明确假设的情景")
     priority = normalize_priority(spec["priority"], cik=cik, tickers=tickers, cutoff=cutoff) if "priority" in spec else None
+    quote = _shared_quote(spec, priority, cik=cik, tickers=tickers, cutoff=cutoff)
+    if priority and quote is not None:
+        priority = {**priority, "quote": quote}
     priority_names = {priority["conservative_scenario"], priority["downside_scenario"]} if priority else set()
     basis = [resolve_basis(reference, evidence) for reference in base]
     if len({row["id"] for row in basis}) != len(basis):
@@ -160,6 +179,8 @@ def plan(skills, spec, evidence, resolve_basis, cutoff, *, cik=None, tickers=())
     if not priority_names <= seen:
         raise ValueError("深研报价需要指定已经提交的保守与下行情景")
     result = {"currency": "USD", "basis": basis, "scenarios": entries}
+    if quote is not None:
+        result["quote"] = quote
     if priority:
         result["priority"] = priority
         result["price_assessment"] = assess_priority(result, cik=cik, ticker=priority["quote"]["ticker"], cutoff=cutoff)
