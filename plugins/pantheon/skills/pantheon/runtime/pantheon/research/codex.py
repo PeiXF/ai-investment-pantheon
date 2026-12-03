@@ -5,6 +5,7 @@ import json
 from ..storage import ledger
 from ..common import canonical, digest
 from ..masters import DEFAULT_MASTER
+from . import review as evidence_review
 from .draft import DraftValidationError, draft_issue
 from .workflow import build_input, memo_document, research_payload, unchanged
 from ..edgar.sec import cik_number, cutoff_time
@@ -185,9 +186,13 @@ def _checked_draft(connection, skills, scope, as_of, key, draft, *, spec, revise
     return None, document
 
 
+def _review_key(key, draft):
+    return lambda isolation: evidence_review.key(key, draft, isolation)
+
+
 def validate(connection, skills, cik, as_of, mode, key, draft, *, spec=None, revise=False, accessions=(), job_id=None,
-             master=DEFAULT_MASTER):
-    """Preflight the same draft that save would accept, using a read transaction."""
+             master=DEFAULT_MASTER, review=None):
+    """Preflight the same draft and evidence review that save would accept, using a read transaction."""
     scope = (cik_number(cik), mode, "codex")
     try:
         connection.execute("BEGIN")
@@ -197,6 +202,8 @@ def validate(connection, skills, cik, as_of, mode, key, draft, *, spec=None, rev
                 return {**complete, "research_key": key, "issues": []}
             reusable, document = _checked_draft(connection, skills, scope, as_of, key, draft, spec=spec,
                                                 revise=revise, accessions=accessions, master=master, job=job)
+        if document is not None:
+            evidence_review.attach(document, review, _review_key(key, draft))
     except StaleResearchError as error:
         return {"status": "stale", "research_key": key, "issues": [draft_issue("research_key", str(error))]}
     except DraftValidationError as error:
@@ -204,12 +211,35 @@ def validate(connection, skills, cik, as_of, mode, key, draft, *, spec=None, rev
     if reusable:
         return {**reusable, "research_key": key, "issues": []}
     result = {"status": "valid", "research_key": key, "as_of": document["as_of"],
-              "baseline_id": document["baseline_id"], "quality": document["quality"], "issues": []}
+              "baseline_id": document["baseline_id"], "quality": document["quality"],
+              "research_status": document["research_status"],
+              "evidence_review": evidence_review.summary(document), "issues": []}
     return {**result, "job_id": job_id} if job_id is not None else result
 
 
+def review_materials(connection, skills, cik, as_of, mode, key, draft, isolation, *, spec=None, revise=False,
+                     accessions=(), job_id=None, master=DEFAULT_MASTER):
+    """What the evidence reviewer reads for a draft that passes its preflight."""
+    scope = (cik_number(cik), mode, "codex")
+    try:
+        connection.execute("BEGIN")
+        with connection:
+            job = _checked_job(connection, job_id, scope, as_of, accessions, revise, master)
+            if complete := _completed_job(connection, job):
+                return {**complete, "research_key": key}
+            reusable, document = _checked_draft(connection, skills, scope, as_of, key, draft, spec=spec,
+                                                revise=revise, accessions=accessions, master=master, job=job)
+    except StaleResearchError as error:
+        return {"status": "stale", "research_key": key, "issues": [draft_issue("research_key", str(error))]}
+    except DraftValidationError as error:
+        return {"status": "invalid", "research_key": key, "issues": error.issues}
+    if reusable:
+        return {**reusable, "research_key": key}
+    return evidence_review.materials(skills, document, evidence_review.key(key, draft, isolation), isolation)
+
+
 def save(connection, skills, cik, as_of, mode, key, draft, *, spec=None, revise=False, accessions=(), job_id=None,
-         master=DEFAULT_MASTER):
+         master=DEFAULT_MASTER, review=None):
     scope = (cik_number(cik), mode, "codex")
     connection.execute("BEGIN IMMEDIATE")
     with connection:
@@ -222,11 +252,13 @@ def save(connection, skills, cik, as_of, mode, key, draft, *, spec=None, revise=
             if job is not None:
                 ledger.complete_codex_job(connection, job_id, reusable["memo_id"], reused=True)
             return reusable
+        evidence_review.attach(document, review, _review_key(key, draft))
         if job is not None:
             document["monitor_job"] = _job_context(job)
         attempt = ledger.save_codex_memo(connection, scope, document, job_id=job_id, master=master)
         if job is not None:
             ledger.complete_codex_job(connection, job_id, attempt)
     result = {"status": "saved", "memo_id": attempt, "as_of": document["as_of"], "master": master, "backend": "codex",
-              "quality": document["quality"]}
+              "quality": document["quality"], "research_status": document["research_status"],
+              "evidence_review": evidence_review.summary(document)}
     return {**result, "job_id": job_id} if job_id is not None else result

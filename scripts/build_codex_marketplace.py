@@ -22,13 +22,15 @@ MARKETPLACE = Path(".agents/plugins/marketplace.json")
 CLAUDE_MARKETPLACE = Path(".claude-plugin/marketplace.json")
 PLUGIN = Path("plugins") / NAME
 # Each method keeps its source directory under pantheon/skill_resources: the masters who lead research
-# first, then the specialists they call. Plugins install every method as a flat skills/<name>.
+# first, then the specialists they call, then the reviewers the research entry runs before saving.
+# Plugins install every method as a flat skills/<name>.
 METHODS = {
     "buffett-investing": "masters/buffett",
     "munger-investing": "masters/munger",
     "business-moat": "specialists/business-moat",
     "financial-forensics": "specialists/financial-forensics",
     "intrinsic-valuation": "specialists/intrinsic-valuation",
+    "evidence-review": "reviewers/evidence-review",
 }
 RESOURCE_TYPES = {"agents": {".yaml"}, "assets": {".csv", ".md"}, "references": {".md"}, "scripts": {".py"}}
 PRIVATE_PART = re.compile(r"(?:^\.|^__pycache__$|(?:^|[-_])(?:credentials?|secrets?|api[-_]?keys?)(?:$|[-_.]))", re.I)
@@ -148,7 +150,7 @@ def release_files_for_marketplace():
             if path.is_file() and path.suffix in allowed:
                 method_files[relative] = read_source(path)
         destinations = [skill_root / name]
-        if name not in masters:
+        if METHODS[name].startswith("specialists/"):
             # Each master skill carries the specialists so a session that reads only that skill can call them.
             destinations.extend(skill_root / master / "references/specialists" / name for master in masters)
         for target in destinations:

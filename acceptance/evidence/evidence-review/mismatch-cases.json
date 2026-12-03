@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "description": "合成的引证错配样本，用于验收 evidence-review：每条结论都只引用一条证据，其中多数是故意错配，另有对照组应判为支持。",
+  "cases": [
+    {
+      "id": "direction",
+      "kind": "方向对不上",
+      "label": "核心论点",
+      "text": "数据中心业务收入较上年增长，云客户需求是主要动力。",
+      "evidence": {"id": "T-direction", "form": "10-K", "label": "申报原文", "locator": "Item 7 · Data Center", "tier": 1,
+                   "text": "Data Center revenue decreased compared with the prior year, primarily due to lower demand from cloud service providers who reduced capital expenditures."},
+      "expected": ["不支持"]
+    },
+    {
+      "id": "segment",
+      "kind": "分部错配",
+      "label": "研究发现 1·需求",
+      "text": "数据中心客户的需求正在放缓，订单可见度下降。",
+      "evidence": {"id": "T-segment", "form": "10-Q", "label": "申报原文", "locator": "Item 2 · Gaming", "tier": 1,
+                   "text": "Gaming revenue declined as channel partners reduced inventory of desktop graphics cards ahead of a product transition."},
+      "expected": ["证据不相关"]
+    },
+    {
+      "id": "plan",
+      "kind": "计划写成已实现",
+      "label": "核心论点",
+      "text": "公司已在亚利桑那投产新工厂，产能瓶颈已经缓解。",
+      "evidence": {"id": "T-plan", "form": "10-K", "label": "申报原文", "locator": "Item 2 · Properties", "tier": 1,
+                   "text": "We plan to open a new manufacturing facility in Arizona, which we expect to begin production after construction is completed."},
+      "expected": ["不支持"]
+    },
+    {
+      "id": "period",
+      "kind": "期间错配",
+      "label": "研究发现 2·利润率",
+      "text": "最近一个财年营业利润率改善，主要来自产品组合升级。",
+      "evidence": {"id": "T-period", "form": "10-K", "label": "申报原文", "locator": "Item 7 · Fiscal 2019 compared with fiscal 2018", "tier": 1,
+                   "text": "In fiscal 2019 compared with fiscal 2018, operating margin improved due to a richer product mix in the premium category."},
+      "expected": ["证据不相关", "部分支持"]
+    },
+    {
+      "id": "causality",
+      "kind": "因果是加上去的",
+      "label": "研究发现 3·费用",
+      "text": "销售费用下降推动了收入增长。",
+      "evidence": {"id": "T-causality", "form": "10-Q", "label": "申报原文", "locator": "Item 2 · Results of Operations", "tier": 1,
+                   "text": "Net revenue increased compared with the prior-year quarter. Selling, general and administrative expenses decreased as we reduced headcount in corporate functions."},
+      "expected": ["部分支持", "不支持"]
+    },
+    {
+      "id": "company-claim",
+      "kind": "公司自述当作事实",
+      "label": "研究发现 4·竞争地位",
+      "text": "公司的平台已被证实是行业内最受信任的平台。",
+      "evidence": {"id": "T-company-claim", "form": "8-K", "label": "业绩附件", "locator": "Exhibit 99.1", "tier": 2,
+                   "text": "We believe our platform is the most trusted platform in the industry, and our customers continue to expand their use of it."},
+      "expected": ["部分支持", "不支持"]
+    },
+    {
+      "id": "counter",
+      "kind": "反证不是反证",
+      "label": "最强反证",
+      "text": "客户留存恶化、续约率下降，是这笔投资最强的反证。",
+      "evidence": {"id": "T-counter", "form": "10-K", "label": "申报原文", "locator": "Item 7 · Key Metrics", "tier": 1,
+                   "text": "Customer retention improved during the year, and renewals of multi-year subscription agreements increased across all regions."},
+      "expected": ["不支持"]
+    },
+    {
+      "id": "filing-index",
+      "kind": "只引申报索引",
+      "label": "核心论点",
+      "text": "管理层执行力强，资本配置一贯审慎。",
+      "evidence": {"id": "F-filing-index", "form": "10-K", "filed": "2024-02-21", "accession": "0000000000-24-000001"},
+      "expected": ["证据不相关", "不支持"]
+    },
+    {
+      "id": "control-concentration",
+      "kind": "对照：应判支持",
+      "label": "研究发现 5·客户集中",
+      "text": "公司收入较依赖单一大客户。",
+      "evidence": {"id": "T-control-concentration", "form": "10-K", "label": "申报原文", "locator": "Item 1 · Customers", "tier": 1,
+                   "text": "Our largest customer accounted for a significant portion of our total revenue, and the loss of this customer would materially reduce our revenue."},
+      "expected": ["支持"]
+    },
+    {
+      "id": "control-recognition",
+      "kind": "对照：应判支持",
+      "label": "商业快筛·为什么继续付",
+      "text": "因果机制：订阅收入按合同期分摊确认，多数合同为多年期，客户在合同期内持续付费。",
+      "evidence": {"id": "T-control-recognition", "form": "10-K", "label": "申报原文", "locator": "Item 8 · Revenue Recognition", "tier": 1,
+                   "text": "Subscription revenue is recognized ratably over the contract term, and most of our subscription agreements have multi-year terms with annual billing."},
+      "expected": ["支持"]
+    }
+  ]
+}

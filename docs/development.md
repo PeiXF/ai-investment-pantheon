@@ -48,7 +48,7 @@ python acceptance/real_fixtures.py check --output work/real-check.json
 
 ## 内置研究 Skill
 
-运行时资源的项目内源目录是 [pantheon/skill_resources/](../pantheon/skill_resources/)，分为两层。`masters/` 下每位投资大师一个目录，存放主导研究的大师 Skill。`specialists/` 下是各位大师都可调用的专业 Skill。Skill、文档、模板和脚本作为包数据进入 wheel 和源码包。每次打开研究或估值时，程序从当前 Python 安装定位资源，与工作目录无关。
+运行时资源的项目内源目录是 [pantheon/skill_resources/](../pantheon/skill_resources/)，分为三类。`masters/` 下每位投资大师一个目录，存放主导研究的大师 Skill。`specialists/` 下是各位大师都可调用的专业 Skill。`reviewers/` 下是只由研究入口调用的复核 Skill，大师和专业 Skill 都不加载它。Skill、文档、模板和脚本作为包数据进入 wheel 和源码包。每次打开研究或估值时，程序从当前 Python 安装定位资源，与工作目录无关。
 
 ```text
 pantheon/skill_resources/
@@ -56,10 +56,12 @@ pantheon/skill_resources/
 │   ├── buffett/              buffett-investing
 │   ├── munger/               munger-investing
 │   └── marks/                预留：霍华德·马克斯
-└── specialists/
-    ├── business-moat/
-    ├── financial-forensics/
-    └── intrinsic-valuation/
+├── specialists/
+│   ├── business-moat/
+│   ├── financial-forensics/
+│   └── intrinsic-valuation/
+└── reviewers/
+    └── evidence-review/
 ```
 
 | Skill | 源目录 | 版本 | 职责 |
@@ -69,8 +71,9 @@ pantheon/skill_resources/
 | `business-moat` | `specialists/business-moat/` | 0.2 | 护城河和反证 |
 | `financial-forensics` | `specialists/financial-forensics/` | 0.2 | 财务质量、正常化现金和义务 |
 | `intrinsic-valuation` | `specialists/intrinsic-valuation/` | 0.2.1 | DCF 方法和独立计算脚本 |
+| `evidence-review` | `reviewers/evidence-review/` | 0.1 | 逐条核对结论是否被所引证据支持，只在研究入口的复核步骤使用 |
 
-Skill 名称与源目录的对应关系由 `pantheon/skills.py` 的 `SOURCES` 按大师注册表生成，`scripts/build_codex_marketplace.py` 的 `METHODS` 另列一份，测试核对两者一致。安装后的插件仍把每个 Skill 平铺为 `skills/<Skill 名称>/`，`Skills` 同时支持这两种布局。
+Skill 名称与源目录的对应关系由 `pantheon/skills.py` 的 `SOURCES` 按大师注册表生成，`scripts/build_codex_marketplace.py` 的 `METHODS` 另列一份，测试核对两者一致。安装后的插件仍把每个 Skill 平铺为 `skills/<Skill 名称>/`，`Skills` 同时支持这两种布局。构建只把 `specialists/` 下的专业 Skill 复制进各大师 Skill 的 `references/specialists/`，复核 Skill 不随大师分发。
 
 ### 大师与共享平台
 
@@ -104,11 +107,26 @@ Skill 的路由不重叠：没有点名大师的公司研究和投资建议由�
 
 Claude Code 能为每位委员开一个子 agent 并行撰写，委员之间看不到彼此的底稿。Codex 在同一对话里依次撰写，独立性靠流程约束：按顺序写、每位预检通过后再写下一位、不回看也不改动已通过的底稿，没有技术隔离。主席材料与委员底稿绑定，能发现生成主席材料之后对委员底稿的改动。监测待办、批量筛查和观察名单暂不支持委员会。
 
+### 证据复核
+
+[`pantheon/research/review.py`](../pantheon/research/review.py) 在底稿通过预检后、保存或交给主席之前，核对每条结论是否被它自己引用的证据支持。复核 Skill 只核对，不判断：不补证据、不评价观点、不改写结论。
+
+- **范围。** `statements()` 抽出核心论点、最强反证、新披露的影响、有引用的研究发现、商业快筛三项，以及大师专属字段。专属字段由 `Section.statements` 声明：文字论证字段默认整段作为一条结论，巴菲特的 `owner_earnings` 复核维护投入和增量营运资金两条假设理由。`claims` 和 `text_figures` 已由程序复算或定位，不在范围内。
+- **材料。** `review-prepare` 只给复核者结论和所引证据（去掉下载来源，附证据等级），不给底稿其余部分、大师名称或其他委员的内容。`review_key` 由研究范围、底稿摘要和复核方式算出；`isolation` 记为 `subagent`（只读复核材料的独立子 agent）或 `same-chat`（撰写底稿的同一对话）。
+- **校验。** 每条结论恰好一项判定；支持和部分支持必须给出该结论自己引用的证据，有原文时摘录须能在原文中逐字定位，没有原文的财务条目 `quote` 为 null。`review-validate` 只按材料校验，供复核者自检；`codex-validate`、`codex-save` 和委员会命令按数据库重建的底稿再校验一次，底稿或证据改动后旧复核失效。
+- **后果。** 判为不支持或证据不相关的结论使完成度降为证据有限，排在完成度依据最前面，研究状态随之校正。委员会主席材料附各委员的复核结果和 `supported` 证据；共识不能引用任何所列委员只为未获支持的结论引用的证据。主席材料的键包含复核结果的摘要。没有复核的底稿记为 `{"status": "missing"}`，报告标明未经复核，完成度不变；研究入口始终先复核再保存。
+- **验收。** [`acceptance/evidence_review.py`](../acceptance/evidence_review.py) 用 [合成错配样本](../acceptance/evidence/evidence-review/mismatch-cases.json) 生成复核材料，交给一个新的复核者，再按预期判定打分：八类错配都要被识别，两个对照样本要判为支持。
+
+```sh
+python3 acceptance/evidence_review.py prepare --output work/review-cases.json --review work/review.json
+python3 acceptance/evidence_review.py score work/review-cases.json work/review.json
+```
+
 ### 证据分级与审计
 
 [`pantheon/research/evidence.py`](../pantheon/research/evidence.py) 的 `tier()` 为每条证据定级：一级为 SEC 申报和政府官方数据，包括程序据此算出的 `C-`、`R-` 条目和代理声明；二级为公司自行发布的材料，即 8-K 附件中的新闻稿和演示材料，这类 `T-` 段落带 `tier: 2`；三级为第三方来源，记录须带 `license`，否则拒绝使用。给模型的说明同时列出这些规则。
 
-保存底稿时，[`pantheon/research/audit.py`](../pantheon/research/audit.py) 统计每条结论（论点、反证、发现、商业快筛、定量结论、原文数字和大师专属字段）所引证据的等级，写入底稿的 `evidence_audit`。核心论点只有二级证据支持时，完成度为证据有限。报告在每条结论后标出证据等级，并单列「证据分级」。`pantheon audit` 按大师汇总已保存底稿的完成度、一级证据占比和缺少一级证据的结论，可用于长期跟踪研究质量。
+保存底稿时，[`pantheon/research/audit.py`](../pantheon/research/audit.py) 统计每条结论（论点、反证、发现、商业快筛、定量结论、原文数字和大师专属字段）所引证据的等级，写入底稿的 `evidence_audit`。核心论点只有二级证据支持时，完成度为证据有限。报告在每条结论后标出证据等级，并单列「证据分级」。`pantheon audit` 按大师汇总已保存底稿的完成度、一级证据占比、缺少一级证据的结论、经证据复核的底稿数和复核不支持的结论，可用于长期跟踪研究质量。
 
 ### 盲评对照
 
@@ -140,6 +158,8 @@ DCF 计算器的 SHA‑256 为 `5e5acb916b2194dd3238ae3b12c372e5eecb3a0597618a86
 
 `pantheon --skills /path/to/skills doctor` 可覆盖内置资源。优先级为命令行参数、`PANTHEON_SKILL_ROOT`、`PONDUX_SKILL_ROOT`、`BUFFETT_SKILL_ROOT`。同版本的 `pondux` 和 `ai-buffett` 插件目录也可用作兼容资源目录。覆盖路径须为可信目录，因为 DCF 会执行其中的计算脚本。
 
+后续开发的顺序、已定决策和各步完成标准见 [开发路线](roadmap.md)。
+
 ### 待扩展
 
 以下能力需要先扩展证据模型或接入新的官方数据，暂未实现：
@@ -154,7 +174,7 @@ DCF 计算器的 SHA‑256 为 `5e5acb916b2194dd3238ae3b12c372e5eecb3a0597618a86
 
 Marketplace 名称和插件名均为 `pantheon`，插件标识为 `pantheon@pantheon`。Codex 的 [.agents/plugins/marketplace.json](../.agents/plugins/marketplace.json) 与 Claude Code 的 [.claude-plugin/marketplace.json](../.claude-plugin/marketplace.json) 都指向 [plugins/pantheon/](../plugins/pantheon/)。生成器同时写入该目录下的 `plugin.json`、`.codex-plugin/plugin.json` 和 `.claude-plugin/plugin.json`。Claude Code 从插件根目录的 `skills/` 发现各 Skill。各研究 Skill 的方法版本独立于 Marketplace 发行版本。
 
-修改方法、运行时或 Agent 入口时，编辑 `pantheon/skill_resources/`、`pantheon/` 或 `.agents/skills/pantheon-local/SKILL.md` 中的源文件。研究入口 `pantheon` 由该文件生成，并附带自己的 Python 运行时。Marketplace 的五个方法 Skill 各自保留说明、参考资料、模板和脚本，从 `masters/` 和 `specialists/` 平铺生成到 `plugins/pantheon/skills/`。每个大师 Skill 都可读取相邻的专业 Skill，并附带一份同版本副本。打包的 Agent 从自己的 `runtime/` 读取同版方法，其中的方法入口使用 `WORKFLOW.md`，避免被客户端重复注册。
+修改方法、运行时或 Agent 入口时，编辑 `pantheon/skill_resources/`、`pantheon/` 或 `.agents/skills/pantheon-local/SKILL.md` 中的源文件。研究入口 `pantheon` 由该文件生成，并附带自己的 Python 运行时。Marketplace 的六个方法 Skill 各自保留说明、参考资料、模板和脚本，从 `masters/`、`specialists/` 和 `reviewers/` 平铺生成到 `plugins/pantheon/skills/`。每个大师 Skill 都可读取相邻的专业 Skill，并附带一份同版本副本。打包的 Agent 从自己的 `runtime/` 读取同版方法，其中的方法入口使用 `WORKFLOW.md`，避免被客户端重复注册。
 
 ```sh
 python3 scripts/build_codex_marketplace.py

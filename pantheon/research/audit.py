@@ -67,10 +67,12 @@ def summarize(connection, *, cik=None, master=None, limit=50):
             "research_status": document.get("research_status", document["memo"].get("status")),
             "cited": audit["cited"] if audit else None,
             "without_tier_one": audit["without_tier_one"] if audit else None,
+            "review": _review(document),
         })
         total = totals.setdefault(row["master"], {"memos": 0, "quality": {}, "audited": 0,
                                                   "cited": {str(level): 0 for level in TIER_LABELS},
-                                                  "conclusions_without_tier_one": 0})
+                                                  "conclusions_without_tier_one": 0,
+                                                  "reviewed": 0, "unsupported_conclusions": 0})
         total["memos"] += 1
         total["quality"][quality["status"]] = total["quality"].get(quality["status"], 0) + 1
         if audit:
@@ -78,10 +80,23 @@ def summarize(connection, *, cik=None, master=None, limit=50):
             for level, count in audit["cited"].items():
                 total["cited"][level] += count
             total["conclusions_without_tier_one"] += len(audit["without_tier_one"])
+        if (review := memos[-1]["review"]) and review["status"] == "reviewed":
+            total["reviewed"] += 1
+            total["unsupported_conclusions"] += len(review["failing"])
     for total in totals.values():
         cited = sum(total["cited"].values())
         total["tier_one_share"] = round(total["cited"]["1"] / cited, 4) if cited else None
     return {"masters": totals, "memos": memos}
+
+
+def _review(document):
+    """The evidence review of a memo; None for memos saved before reviews existed."""
+    record = document.get("evidence_review")
+    if record is None:
+        return None
+    if record["status"] != "reviewed":
+        return {"status": record["status"]}
+    return {"status": "reviewed", "isolation": record["isolation"], "failing": record["failing"]}
 
 
 def summary_text(result, names=None):
@@ -92,10 +107,14 @@ def summary_text(result, names=None):
         quality = "、".join(f"{status} {count}" for status, count in sorted(total["quality"].items()))
         share = "无分级记录" if total["tier_one_share"] is None else f"一级证据占引用 {total['tier_one_share']:.0%}"
         lines.append(f"  {names.get(key, key)} · 底稿 {total['memos']} 份 · {quality} · {share} · "
-                     f"缺少一级证据的结论 {total['conclusions_without_tier_one']} 条")
+                     f"缺少一级证据的结论 {total['conclusions_without_tier_one']} 条 · "
+                     f"经证据复核 {total['reviewed']} 份，复核不支持的结论 {total['unsupported_conclusions']} 条")
     for memo in result["memos"]:
         gaps = "未审计" if memo["without_tier_one"] is None else (
             "、".join(memo["without_tier_one"]) or "全部有一级证据")
+        review = memo["review"]
+        checked = "复核前保存" if review is None else "未复核" if review["status"] != "reviewed" else (
+            "复核不支持：" + "、".join(review["failing"]) if review["failing"] else "复核全部有据")
         lines.append(f"  #{memo['id']} {memo['name']} · {names.get(memo['master'], memo['master'])} · {memo['mode']} · "
-                     f"{memo['quality']} · 问题 {memo['issues']} 项 · {gaps}")
+                     f"{memo['quality']} · 问题 {memo['issues']} 项 · {gaps} · {checked}")
     return "\n".join(lines)
