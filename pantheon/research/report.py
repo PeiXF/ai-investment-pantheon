@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 from .. import masters
 from ..edgar.sec import cutoff_argument, cutoff_display
+from ..finance.classification import CLASSES as CLASS_LABELS
 from ..masters import DEFAULT_MASTER
 from .business_check import render_lines as business_lines
 from .claims import render_claim
@@ -19,10 +20,14 @@ from .text_figures import render_figure
 
 JUDGMENT_FIELDS = {"summary", "confidence", "thesis", "counterevidence", "falsification", "priority_gap", "change"}
 QUALITY_LABELS = {"ready": "已形成有据判断", "partial": "证据有限", "legacy": "旧版底稿"}
+DISCOUNT_BASIS_LABELS = {"sourced": "已核对：10 年期国债收益率加写明来源的风险溢价", "unsourced": "没有出处",
+                         "risk_free_unavailable": "缺少可用的国债收益率，出处无法核对"}
 MODE_LABELS = {"screen": "初筛", "moat": "护城河", "financial": "财务核查", "full": "完整研究"}
 SUBSTANTIVE_COLLECTIONS = ("facts", "calculations", "passages", "capital_checks", "segment_facts")
-# Collections a report can cite; quotes and yields are citable but never substantive support on their own.
-CITED_COLLECTIONS = (*SUBSTANTIVE_COLLECTIONS, "filings", "market")
+# Collections a report can cite. Quotes, yields, the company class and the reverse DCF are citable but never
+# substantive support on their own.
+DERIVED_COLLECTIONS = ("classification", "expectations")
+CITED_COLLECTIONS = (*SUBSTANTIVE_COLLECTIONS, "filings", "market", *DERIVED_COLLECTIONS)
 LINKED_HOSTS = {"www.sec.gov", "data.sec.gov", "sec.gov", "home.treasury.gov"}
 
 
@@ -83,7 +88,7 @@ def assess(draft, snapshot, mode, *, baseline_id=None, changed_ids=(), verified_
     capital = {row["id"] for row in snapshot.get("capital_checks", ()) if not row.get("ambiguous")}
     substantive = quantitative | passages | capital
     market = {row["id"] for row in snapshot.get("market", ()) if not row.get("ambiguous")}
-    eligible = substantive | market | {row["id"] for row in snapshot.get("filings", ())}
+    eligible = substantive | market | derived_ids(snapshot) | {row["id"] for row in snapshot.get("filings", ())}
     thesis = _references(judgment["thesis"], ("text",), eligible, substantive, "核心论点", "thesis")
     counter = _references(judgment["counterevidence"], ("text",), eligible, substantive, "最强反证", "counterevidence")
     change = _references(judgment["change"], ("prior", "impact"), eligible, substantive, "新披露的影响", "change")
@@ -117,6 +122,70 @@ def assess(draft, snapshot, mode, *, baseline_id=None, changed_ids=(), verified_
     if issues and not judgment["priority_gap"]:
         issues.append("未说明最应优先补查的证据和原因")
     return {"status": "partial" if issues else "ready", "issues": issues}
+
+
+def derived_ids(snapshot):
+    """A company class that could be formed and a reverse DCF solved from a verified price."""
+    return ({row["id"] for row in snapshot.get("classification", ()) if row["status"] != "missing"}
+            | {row["id"] for row in snapshot.get("expectations", ()) if row["status"] == "ok"})
+
+
+def _percent(value, digits=1):
+    return f"{Decimal(value) * 100:.{digits}f}%"
+
+
+def classification_lines(record, evidence):
+    """The company's Lynch classes, the basis of each and the thresholds used."""
+    if record["status"] == "missing":
+        return [_cited(f"{record['reason']}。", [record["id"]], evidence)]
+    thresholds = record["thresholds"]
+    lines = [_cited(f"类别：{'、'.join(record['labels']) or '未归入任何类别'}。类别只用于选择估值方法，不评价企业好坏。",
+                    [record["id"]], evidence)]
+    lines.extend(f"- **{_text(CLASS_LABELS[key])}** {_text(text)}" for key, text in record["basis"].items())
+    asset = record["metrics"].get("asset_check") or {}
+    if asset.get("status") not in (None, "ok"):
+        lines.append(f"- **资产型** {_text(asset['reason'])}")
+    lines.append(_text(f"增长分档：稳定增长不低于 {_percent(thresholds['stalwart_min_growth'], 0)}，快速增长不低于 "
+                       f"{_percent(thresholds['fast_min_growth'], 0)}；分档门槛待用 SEC 横截面校准。"))
+    return lines
+
+
+def expectation_lines(record, evidence):
+    """What the verified price implies under the named scenario's discount and terminal growth."""
+    if record["status"] == "price_unverified":
+        return [_cited(f"价格未核实：{record['reason']}。", [record["id"]], evidence)]
+    if record["status"] != "ok":
+        return [_cited(f"{record['reason']}。", [record["id"]], evidence)]
+    basis = DISCOUNT_BASIS_LABELS.get(record["discount_rate_basis"], "没有出处")
+    lines = [
+        _cited(f"价格 {Decimal(record['price']):.2f} 美元隐含情景「{record['scenario']}」预测期内现金年增长 "
+               f"{_percent(record['value'])}。", [record["id"]], evidence),
+        _text(f"- 设定：{record['cash_flow_type']} · 预测 {record['forecast_years']} 年 · 折现率 "
+              f"{_percent(record['discount_rate'])}（{basis}）· 终值增速 {_percent(record['terminal_growth'])} · "
+              f"基期现金 {Decimal(record['base_cash_flow']):,.0f} 美元"),
+        f"- 基期现金的来源：{_text(record['rationale'])}",
+    ]
+    if record["historical_growth"] is not None:
+        gap = f"，价格隐含的增速比它{'高' if Decimal(record['growth_gap']) >= 0 else '低'} " \
+              f"{abs(Decimal(record['growth_gap'])) * 100:.1f} 个百分点" if record["growth_gap"] is not None else ""
+        lines.append(_text(f"- 历史增长 {_percent(record['historical_growth'])}（{record['historical_basis']}）{gap}"))
+    lines.append(_text(f"- 持续期：{record['implied_years_note']}"))
+    offered = record["implied_return_at_historical_growth"]
+    if offered in ("below", "above"):
+        lines.append(_text(f"- 按历史增速，价格隐含的回报{'低于' if offered == 'below' else '高于'}求解区间"))
+    elif offered is not None:
+        lines.append(_text(f"- 按历史增速走完预测期，价格隐含的年回报 {_percent(offered)}，对照情景折现率 "
+                           f"{_percent(record['hurdle_rate'])}"))
+    growths = record["sensitivity"]["terminal_growth"]
+    lines.extend(("", "价格隐含增速的敏感性：", "",
+                  "| 折现率 | " + " | ".join(f"终值增速 {_percent(value)}" for value in growths) + " |",
+                  "| --- |" + " ---: |" * len(growths)))
+    for row in record["sensitivity"]["rows"]:
+        cells = ["—" if cell is None else {"below": "低于区间", "above": "高于区间"}.get(cell) or _percent(cell)
+                 for cell in row["implied_growth"]]
+        lines.append(f"| {_percent(row['discount_rate'])} | " + " | ".join(cells) + " |")
+    lines.extend(("", "本节只是反向算术；预期偏高还是偏低，由研究正文结合证据判断。"))
+    return lines
 
 
 def effective_status(document):
@@ -419,6 +488,10 @@ def render(document):
         _section(lines, "完成度依据", *(f"- {_text(issue)}" for issue in quality["issues"]))
     if market_lines := market_report(snapshot, escape=_text):
         _section(lines, "市场数据", *market_lines)
+    for record in snapshot.get("classification", ()):
+        _section(lines, "公司类别", *classification_lines(record, evidence))
+    for record in snapshot.get("expectations", ()):
+        _section(lines, "市场隐含预期", *expectation_lines(record, evidence))
     if valuation_status := document.get("valuation_status"):
         valuation = document.get("valuation") or {}
         if price_assessment := valuation.get("price_assessment"):

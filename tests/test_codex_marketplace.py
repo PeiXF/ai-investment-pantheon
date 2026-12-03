@@ -106,7 +106,7 @@ def test_claude_marketplace_manifests_and_default_skill_layout():
     assert commands == {
         "/pantheon:pantheon", "/pantheon:buffett-investing", "/pantheon:munger-investing",
         "/pantheon:business-moat", "/pantheon:financial-forensics", "/pantheon:intrinsic-valuation",
-        "/pantheon:evidence-review",
+        "/pantheon:market-expectations", "/pantheon:evidence-review",
     }
 
 

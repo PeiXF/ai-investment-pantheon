@@ -17,7 +17,9 @@ RESEARCH_MODES = ("screen", "moat", "financial", "full")
 # Evidence beyond what every research mode collects. "proxy" adds the newest definitive proxy statement (DEF 14A):
 # executive pay design, performance metrics and related-person transactions.
 EVIDENCE_SOURCES = ("proxy",)
-MOAT, FINANCE, VALUATION = SPECIALISTS = ("business-moat", "financial-forensics", "intrinsic-valuation")
+# market-expectations joins research only when a verified quote and an expectations block give it a reverse DCF.
+MOAT, FINANCE, VALUATION, EXPECTATIONS = SPECIALISTS = (
+    "business-moat", "financial-forensics", "intrinsic-valuation", "market-expectations")
 
 
 def _no_gaps(result):

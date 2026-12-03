@@ -56,6 +56,12 @@ def verified_quote(evidence_package):
                  if row["id"].startswith("Q-") and row["status"] == "ok"), None)
 
 
+def usable_rate(evidence_package):
+    """The 10-year yield that may source a discount rate: published by the cutoff and within the age limit."""
+    return next((row for row in evidence_package.get(COLLECTION, ())
+                 if row["id"].startswith("Y-") and row["status"] == "ok"), None)
+
+
 def render_lines(evidence_package, *, escape):
     """Market data and its usability, for the memo report."""
     status = evidence_package.get("market_status")

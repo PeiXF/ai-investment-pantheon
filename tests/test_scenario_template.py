@@ -32,6 +32,7 @@ def filled(template):
     prudent = HANDWRITTEN["scenarios"][0]
     for item in spec["scenarios"]:
         item["assumptions"] = list(prudent["assumptions"])
+        item["discount_rate_basis"] = {"equity_risk_premium": "0.0614", "source": "合成测试的风险溢价"}
         item["calc"].update({key: value for key, value in prudent["calc"].items() if key != "share_count"})
     return spec
 
