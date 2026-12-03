@@ -30,6 +30,7 @@ METHODS = {
     "business-moat": "specialists/business-moat",
     "financial-forensics": "specialists/financial-forensics",
     "intrinsic-valuation": "specialists/intrinsic-valuation",
+    "market-expectations": "specialists/market-expectations",
     "evidence-review": "reviewers/evidence-review",
 }
 RESOURCE_TYPES = {"agents": {".yaml"}, "assets": {".csv", ".md"}, "references": {".md"}, "scripts": {".py"}}

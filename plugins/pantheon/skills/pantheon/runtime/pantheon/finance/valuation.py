@@ -5,6 +5,7 @@ import sys
 from decimal import Decimal, InvalidOperation
 
 from ..edgar.facts import CFO
+from . import expectations as reverse_dcf
 from .price_priority import QUOTE_FIELDS, assess as assess_priority, normalize_priority, normalize_quote
 from .scenario_template import missing_fields
 from ..edgar.sec import cutoff_time
@@ -125,6 +126,62 @@ def _shared_quote(spec, priority, *, cik, tickers, cutoff):
     return {**shared, **({"license": terms.pop()} if terms else {})}
 
 
+def _discount_basis(value, name):
+    """The declared source of a scenario's discount rate; the risk-free part is checked against Y- evidence later."""
+    if value is None:
+        return {"status": "unsourced"}
+    if not isinstance(value, dict) or value.keys() != {"equity_risk_premium", "source"}:
+        raise ValueError(f"情景「{name}」的 discount_rate_basis 需要 equity_risk_premium 和 source")
+    try:
+        premium = Decimal(str(value["equity_risk_premium"]))
+    except InvalidOperation:
+        premium = None
+    if premium is None or not premium.is_finite() or not Decimal("-0.05") <= premium <= Decimal("0.3"):
+        raise ValueError(f"情景「{name}」的风险溢价须为 -0.05–0.3 之间的小数，0.05 表示 5%")
+    source = value["source"]
+    if not isinstance(source, str) or not source.strip() or len(source) > 300:
+        raise ValueError(f"情景「{name}」须用 1–300 字写明风险溢价的来源")
+    return {"status": "declared", "equity_risk_premium": format(premium, "f"), "source": source}
+
+
+def attach_risk_free(valuation, rate):
+    """Check each declared discount rate against the 10-year Treasury yield public at the cutoff (a Y- record)."""
+    for item in valuation["scenarios"]:
+        basis = item["discount_rate_basis"]
+        if basis["status"] == "unsourced":
+            continue
+        if rate is None or rate["status"] != "ok":
+            item["discount_rate_basis"] = {**basis, "status": "risk_free_unavailable"}
+            continue
+        risk_free = Decimal(rate["value"]) / 100
+        expected = risk_free + Decimal(basis["equity_risk_premium"])
+        actual = Decimal(str(item["inputs"]["discount_rate"]))
+        if actual != expected:
+            raise ValueError(f"情景「{item['name']}」的折现率 {actual} 应等于 10 年期国债收益率 {rate['value']}%"
+                             f"（{rate['id']}）加风险溢价 {basis['equity_risk_premium']}，即 {expected}")
+        item["discount_rate_basis"] = {**basis, "status": "sourced", "risk_free": format(risk_free, "f"),
+                                       "risk_free_id": rate["id"]}
+
+
+def valuation_gaps(valuation, classification):
+    """What keeps a valuation from being sourced and fit for the company's category."""
+    if not valuation:
+        return []
+    gaps = []
+    for item in valuation["scenarios"]:
+        status = item.get("discount_rate_basis", {}).get("status")
+        if status == "unsourced":
+            gaps.append(f"情景「{item['name']}」的折现率没有出处：应为研究截止时点的 10 年期国债收益率加情景文件写明来源的风险溢价")
+        elif status == "risk_free_unavailable":
+            gaps.append(f"情景「{item['name']}」缺少研究截止时点可用的 10 年期国债收益率，折现率出处无法核对")
+    classes = set((classification or {}).get("value") or ())
+    for key, text in (("cyclical", "周期型公司须按全周期正常化现金估值，该方法尚未接入"),
+                      ("asset_play", "资产型公司须加做资产价值估值，净流动资产价值尚未接入")):
+        if key in classes:
+            gaps.append(f"{text}，DCF 结果只作指定情景参考")
+    return gaps
+
+
 def plan(skills, spec, evidence, resolve_basis, cutoff, *, cik=None, tickers=()):
     """Validate human-supplied assumptions and attach point-in-time basis before calculating."""
     if not isinstance(spec, dict) or spec.get("currency") != "USD":
@@ -170,17 +227,21 @@ def plan(skills, spec, evidence, resolve_basis, cutoff, *, cik=None, tickers=())
             if not isinstance(price_as_of, str) or cutoff_time(price_as_of) > cutoff:
                 raise ValueError("比较价格需要时点，且不得晚于研究截止时间")
         seen.add(name)
+        basis_note = _discount_basis(item.get("discount_rate_basis"), name)
         evaluated = calculate(skills, calc)
         if priority_case and Decimal(str(evaluated["inputs"]["share_count"])) not in share_counts:
             raise ValueError("保守与下行情景的股数都需要对应已核对的时点普通股数")
         entries.append({"name": name, "assumptions": assumptions,
                         "comparison_price_source": price_source, "comparison_price_as_of": price_as_of,
-                        "price_stress": price_stress(skills, calc, evaluated, joint=priority_case), **evaluated})
+                        "price_stress": price_stress(skills, calc, evaluated, joint=priority_case),
+                        "discount_rate_basis": basis_note, **evaluated})
     if not priority_names <= seen:
         raise ValueError("深研报价需要指定已经提交的保守与下行情景")
     result = {"currency": "USD", "basis": basis, "scenarios": entries}
     if quote is not None:
         result["quote"] = quote
+    if "expectations" in spec:
+        result["expectations_spec"] = reverse_dcf.normalize(spec["expectations"], scenarios)
     if priority:
         result["priority"] = priority
         result["price_assessment"] = assess_priority(result, cik=cik, ticker=priority["quote"]["ticker"], cutoff=cutoff)
