@@ -5,7 +5,7 @@
 <p align="center"><strong>Many perspectives. One evidence-driven investment process.</strong></p>
 <p align="center">An AI investment committee inspired by the published investment methods of Warren Buffett, Charlie Munger, and other great investors.<br>Grounded in SEC filings and reproducible financial analysis.</p>
 <p align="center">
-  <a href="CHANGELOG.md"><img alt="Version 2.1.0" src="https://img.shields.io/badge/Version-2.1.0-CFA15B"></a>
+  <a href="CHANGELOG.md"><img alt="Version 2.2.0" src="https://img.shields.io/badge/Version-2.2.0-CFA15B"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-142821"></a>
   <a href="#python-cli"><img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10%2B-CFA15B"></a>
   <a href="#codex-marketplace"><img alt="Codex" src="https://img.shields.io/badge/Codex-plugin-142821"></a>
@@ -53,7 +53,7 @@ claude plugin install pantheon@pantheon
 claude plugin list
 ```
 
-Start a new session and type `/` to find `pantheon:` entries. The bundled Python tools provide SEC synchronization, screening and valuation; the current documentation directs users to a signed-in Codex session for the full saved research memo workflow. [Plugin management](https://code.claude.com/docs/en/plugins/install)
+Start a new session and type `/` to find `pantheon:` entries. The bundled Python tools provide SEC synchronization, screening, valuation and memo checks; the signed-in Claude Code session writes and reviews memos, running committee members and evidence reviewers as subagents. [Plugin management](https://code.claude.com/docs/en/plugins/install)
 
 ### Python CLI
 
@@ -110,13 +110,14 @@ flowchart TD
     A[Research request] --> B[Shared SEC evidence]
     B --> C[Buffett master]
     B --> D[Munger master]
-    C --> E[Chair synthesis]
-    D --> E
+    C --> R[Evidence review]
+    D --> R
+    R --> E[Chair synthesis]
     E --> F[Validated research memo]
     F --> G[Local research history]
 ```
 
-Without a named master, the committee compares independent memos, confidence, strongest counterevidence and conditions that would change each conclusion. Claude Code uses parallel subagents; Codex runs the masters sequentially in one chat, relying on workflow order for independence. Python fetches evidence, validates data, recalculates valuations and saves research. Conclusions cite evidence tiers: official filings and government data, company publications, or third-party sources.
+Without a named master, the committee compares independent memos, confidence, strongest counterevidence and conditions that would change each conclusion. Claude Code uses parallel subagents; Codex runs the masters sequentially in one chat, relying on workflow order for independence. Before the chair compares them, a separate reviewer checks every conclusion against the evidence it cites; unsupported conclusions lower the memo's completeness and stay out of the consensus. Python fetches evidence, validates data, recalculates valuations and saves research. Conclusions cite evidence tiers: official filings and government data, company publications, or third-party sources.
 
 [Resume and validate research](docs/usage.md#断点续写与预检) · [Persistent research storage](docs/usage.md#持久数据与恢复研究)
 

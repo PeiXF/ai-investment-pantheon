@@ -5,7 +5,7 @@
 <p align="center"><strong>多元投资视角，同一套证据标准。</strong></p>
 <p align="center">借鉴沃伦·巴菲特、查理·芒格等投资大师公开研究方法的 AI 投资委员会。<br>以 SEC 披露为证据，以可复算的财务分析为基础。</p>
 <p align="center">
-  <a href="CHANGELOG.md"><img alt="Version 2.1.0" src="https://img.shields.io/badge/Version-2.1.0-CFA15B"></a>
+  <a href="CHANGELOG.md"><img alt="Version 2.2.0" src="https://img.shields.io/badge/Version-2.2.0-CFA15B"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-142821"></a>
   <a href="#python-cli"><img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10%2B-CFA15B"></a>
   <a href="#codex-marketplace"><img alt="Codex" src="https://img.shields.io/badge/Codex-plugin-142821"></a>
@@ -53,7 +53,7 @@ claude plugin install pantheon@pantheon
 claude plugin list
 ```
 
-新开会话后输入 `/` 查找 `pantheon:` 入口。内置 Python 工具负责 SEC 同步、筛查和估值；现有文档指引用户在已登录的 Codex 会话中完成完整研究底稿保存流程。[插件管理](https://code.claude.com/docs/en/plugins/install)
+新开会话后输入 `/` 查找 `pantheon:` 入口。内置 Python 工具负责 SEC 同步、筛查、估值和底稿校验；已登录的 Claude Code 会话撰写和复核底稿，委员会委员和证据复核员由子 Agent 执行。[插件管理](https://code.claude.com/docs/en/plugins/install)
 
 ### Python CLI
 
@@ -110,13 +110,14 @@ flowchart TD
     A[研究请求] --> B[共享 SEC 证据]
     B --> C[巴菲特大师]
     B --> D[芒格大师]
-    C --> E[主席综合判断]
-    D --> E
+    C --> R[证据复核]
+    D --> R
+    R --> E[主席综合判断]
     E --> F[校验研究底稿]
     F --> G[本地研究历史]
 ```
 
-不指定大师时，委员会比较独立底稿、证据把握、最强反证和改变判断的条件。Claude Code 通过并行子 Agent 执行；Codex 在同一会话中依次执行，独立性依赖流程顺序。Python 负责取证、校验、估值复算和保存。结论标注所引用证据的等级：SEC 申报及政府数据、公司自行发布材料、第三方资料。
+不指定大师时，委员会比较独立底稿、证据把握、最强反证和改变判断的条件。Claude Code 通过并行子 Agent 执行；Codex 在同一会话中依次执行，独立性依赖流程顺序。主席汇总前，由另一位复核者逐条核对结论是否被所引证据支持；不被支持的结论会降低底稿完成度，也不能进入共识。Python 负责取证、校验、估值复算和保存。结论标注所引用证据的等级：SEC 申报及政府数据、公司自行发布材料、第三方资料。
 
 [断点续写与预检](docs/usage.md#断点续写与预检) · [持久数据与研究恢复](docs/usage.md#持久数据与恢复研究)
 

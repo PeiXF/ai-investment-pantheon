@@ -7,22 +7,28 @@ from .common import load_json
 from .masters import DEFAULT_MASTER, FINANCE, MASTERS, MOAT, SPECIALISTS, VALUATION
 from .masters import get as master_by_key
 
-PLUGIN_VERSION = "2.1.0"
-# Method versions of every master's skill, then of the specialist skills that all masters share.
+PLUGIN_VERSION = "2.2.0"
+# The reviewer that checks each conclusion against the evidence it cites. Only the research entry runs it, between
+# a memo passing its preflight and the memo being saved or compared by the committee chair.
+REVIEW = "evidence-review"
+REVIEWERS = (REVIEW,)
+# Method versions of every master's skill, then of the specialist skills that all masters share, then the reviewers.
 VERSIONS = {
     "buffett-investing": "0.4.3",
     "munger-investing": "0.1.1",
     "business-moat": "0.2",
     "financial-forensics": "0.2",
     "intrinsic-valuation": "0.2.1",
+    REVIEW: "0.1",
 }
 CORE = MASTERS[DEFAULT_MASTER].skill
 DEFAULT_ROOT = Path(__file__).resolve().with_name("skill_resources")
-# In the source tree each investment master has a directory masters/<key>/, and the specialist
-# methods that every master can call live under specialists/. Installed plugins and earlier
-# distributions keep one flat directory per skill, which location() also accepts.
+# In the source tree each investment master has a directory masters/<key>/, the specialist
+# methods that every master can call live under specialists/, and the reviewers under reviewers/.
+# Installed plugins and earlier distributions keep one flat directory per skill, which location() also accepts.
 SOURCES = {**{master.skill: f"masters/{master.key}" for master in MASTERS.values()},
-           **{name: f"specialists/{name}" for name in SPECIALISTS}}
+           **{name: f"specialists/{name}" for name in SPECIALISTS},
+           **{name: f"reviewers/{name}" for name in REVIEWERS}}
 SKILL_ROOT_VARIABLES = ("PANTHEON_SKILL_ROOT", "PONDUX_SKILL_ROOT", "BUFFETT_SKILL_ROOT")
 PLUGIN_NAMES = ("pantheon", "pondux", "ai-buffett")
 # Resources the default master loads in each research mode. Every master declares its own in masters.py.

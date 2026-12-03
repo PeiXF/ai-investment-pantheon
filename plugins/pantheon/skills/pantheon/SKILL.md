@@ -5,7 +5,7 @@ description: 用真实 SEC 申报研究美国上市非金融公司。没有点�
 
 # AI Investment Pantheon
 
-保持当前工作目录，将路径替换为本 Skill 的实际安装位置后执行 `python3 -I -B "<本 Skill 目录>/scripts/pantheon_cli.py"`。研究在当前对话中完成：单人研究由当前对话撰写底稿；投资委员会由当前对话主持，各位委员的底稿可交给子 agent 独立撰写，主席汇总由当前对话完成。Python 负责采集、校验、估值计算和保存。整套对话流程使用当前登录会话推理，无需模型 API Key 或 Agents SDK。
+保持当前工作目录，将路径替换为本 Skill 的实际安装位置后执行 `python3 -I -B "<本 Skill 目录>/scripts/pantheon_cli.py"`。研究在当前对话中完成：单人研究由当前对话撰写底稿；投资委员会由当前对话主持，各位委员的底稿可交给子 agent 独立撰写，主席汇总由当前对话完成。Python 负责采集、校验、估值计算和保存。整套对话流程使用当前登录的 Codex 或 Claude Code 会话推理，无需模型 API Key 或 Agents SDK。保存前按下文「证据复核」核对每条结论是否被所引证据支持。
 
 ## 检查、研究和更新
 
@@ -28,13 +28,22 @@ description: 用真实 SEC 申报研究美国上市非金融公司。没有点�
 - 在 `financial` 或 `full` 检查 `research.evidence.capital_checks`。比较三年和五年增量资本回报及其披露口径，结合再投资、并购、回购、股数变化和偿债判断最重要的资本配置决定。历史回报受并表、周期、利润率、税和资本变动影响。证据不足时指出下一步要看的申报表项、附注或分部数据。定性推断可引用已核对的 `R-` 条目，金额由程序在报告中展示。
 - 看到新增披露时说明哪个旧论点受到影响。用户要求重做旧论点或用第三版补齐旧快筛时，在准备材料时加 `--revise`。
 - 用户提供带来源的报价和保守与下行情景时，在 `screen` 模式用同一个情景文件准备和保存。用 `screen-review` 的 `deep_research_queue` 比较价格影响，核对报价证券、时点、压力底线及下一项可改变排序的披露。先查有完整压力边际的候选。晋级仍用 `--promotions` 记录具体取舍。
-- 将底稿写成 JSON 文件。先用 `codex-validate --prepared <材料文件> --draft <草稿文件>` 预检，按报出的字段和证据修正。再用 `codex-save --prepared <材料文件> --draft <草稿文件>` 保存。两条命令沿用准备时的数据库和研究范围。返回 `stale` 时重新准备和核对证据。用 `show <CIK> --as-of <同一时间> --mode <同一模式> --codex --format markdown` 回读校验后的研究报告。向用户呈现完成度、结论与关键证据。用量归入当前 Codex 对话。
+- 将底稿写成 JSON 文件。先用 `codex-validate --prepared <材料文件> --draft <草稿文件>` 预检，按报出的字段和证据修正。通过后按下文「证据复核」复核，再用 `codex-save --prepared <材料文件> --draft <草稿文件> --review <复核结果>` 保存。两条命令沿用准备时的数据库和研究范围。返回 `stale` 时重新准备和核对证据。用 `show <CIK> --as-of <同一时间> --mode <同一模式> --codex --format markdown` 回读校验后的研究报告。向用户呈现完成度、结论与关键证据。用量归入当前 Codex 对话。
 - 接手监测待办时，用 `monitor-status` 查看任务，再用 `codex-prepare --job <编号>` 生成材料，待办已记录主导的大师。按同一流程逐页阅读、预检和保存。保存成功后，程序关联底稿并更新待办状态。
+
+## 证据复核
+
+- 复核逐条核对底稿中的结论是否被它自己引用的证据支持：只核对，不补证据、不评价观点、不改写结论。单人研究在 `codex-validate` 通过后、`codex-save` 之前复核；委员会在每位委员通过 `committee-validate --member` 之后、`committee-chair` 之前逐位复核。财务定量结论和原文数字由程序核对，不在复核范围内。
+- 单人研究运行 `review-prepare --prepared <材料文件> --draft <草稿文件> --isolation <方式>`，委员会运行 `review-prepare --prepared <委员会目录> --member <键名> --isolation <方式>`。程序写出复核材料，只含结论和所引证据，并返回 `brief`、复核结果应写到的 `review` 路径和预检命令。
+- 客户端能派子 agent 时（如 Claude Code），用 `--isolation subagent`，为每份底稿另开一个新的子 agent 复核，不复用撰写底稿的子 agent：把返回的 `brief` 交给它，并把其中的 `pantheon` 换成你实际运行的启动命令；不要附上底稿、研究材料或你自己的看法。客户端不能派子 agent 时（如 Codex），用 `--isolation same-chat`，在当前对话里按 `brief` 完成：只读复核材料，按其中的结论和证据逐条判断，不凭撰写时的印象补全。这种复核者已经看过底稿，报告会注明独立性只靠流程约束，向用户汇报时说明这一点。
+- 复核员用 `codex-page <复核材料> --page N` 读完全部页，把结果写到 `review` 路径，用 `review-validate --materials <复核材料>` 预检到 `valid`。之后单人研究用 `codex-validate --prepared <材料文件> --draft <草稿文件> --review <复核结果>` 确认，`codex-save` 带上同一个 `--review`；委员会的复核结果固定写在 `reviews/<键名>.json`，`committee-validate --member`、`committee-chair` 和 `committee-save` 会自动读取。
+- 判为不支持或证据不相关的结论会让底稿完成度降为证据有限，并列在完成度依据的最前面；委员会主席不能把它写进共识。作者可以按复核理由修改这些结论，例如补引正确的证据或收窄说法，然后重新预检、重新运行 `review-prepare` 并重新复核；底稿一改，旧的复核结果就失效。不要为了通过复核改变结论本身的立场。
+- 没有复核也能保存，但报告标明「未经证据复核」。本研究入口始终先复核再保存。
 
 ## 投资委员会
 
 - 运行 `committee-prepare <CIK> --as-of <截止时间> --mode <研究模式>`，没有点名大师时省略 `--members`。程序只准备一份证据，全体委员共用，结论才能比较；每位委员仍只加载自己的大师 Skill 和共用的专业 Skill。材料写在返回的 `prepared` 目录，`independent_drafts` 依次列出每位委员的材料文件、页数、底稿路径和 `brief`。`--revise`、`--filing`、`--scenarios` 和 `--cached-only` 的用法与 `codex-prepare` 相同，`--output` 指定材料的上级目录。返回 `unchanged` 时，用结果中的 `show` 命令回读上次的委员会。返回 `ready` 且委员材料的 `baseline` 有值时，该委员结合 `research.changes` 和上次委员会中自己的底稿判断哪些结论需要更新。
 - 委员必须独立成稿，看不到其他委员的底稿，避免被先写的观点带偏。客户端能派子 agent 时（如 Claude Code），为每位委员各开一个子 agent 并行撰写：把该委员的 `brief` 交给它，并把其中的 `pantheon` 换成你实际运行的启动命令；不要附上其他委员的材料、底稿或你自己的看法。等每个子 agent 都回报 `valid` 后再进入主席步骤；回报失败时把同一份 `brief` 重新交给新的子 agent。
 - 客户端不能派子 agent 时（如 Codex），在当前对话里按 `independent_drafts` 的顺序逐位完成：只用该委员的材料文件，用 `codex-page` 从第 1 页读到最后一页，按其 `instructions` 写底稿，再用 `committee-validate --prepared <目录> --member <键名>` 预检到 `valid`，然后才开始下一位。写后一位时不回看前一位的底稿，也不因后写的委员改动已通过预检的底稿。这种独立性靠流程约束，没有技术隔离，向用户汇报时说明这一点。
-- 全部委员通过后运行 `committee-chair --prepared <目录>`。程序复核每份委员底稿，提取可比字段（研究状态、证据把握、结论、最强反证和改变判断的条件）并统计意见分布，写出主席材料。用 `codex-page <主席材料> --page N` 逐页读完，再按其 `instructions` 把主席汇总写到 `drafts/chair.json`，包含 `summary`、`consensus`、`disagreements` 和 `next_evidence`。主席只比较和汇总，不重新研究，不替委员改结论，也不另给委员会研究状态；分歧本身就是结论，委员研究状态不同时必须写出分歧。
-- 用 `committee-validate --prepared <目录> --chair` 预检主席汇总，再用 `committee-save --prepared <目录>` 一并保存全部委员底稿和主席汇总。生成主席材料后改动过委员底稿时会返回 `stale`，重新运行 `committee-chair` 后按新材料重写汇总；证据变化时重新运行 `committee-prepare`。保存后用 `committee-show <CIK> --as-of <同一时间> --mode <同一模式> --format markdown` 回读，向用户呈现委员会意见是否一致、各位委员的研究状态、结论与最强反证、主要分歧及如何裁决、下一步证据和完成度。需要某位委员的全文时，使用报告「委员底稿」一节的命令。
+- 全部委员通过预检并按「证据复核」完成复核后，运行 `committee-chair --prepared <目录>`。程序复核每份委员底稿和它的证据复核，提取可比字段（研究状态、证据把握、结论、最强反证、改变判断的条件和复核结果）并统计意见分布，写出主席材料。用 `codex-page <主席材料> --page N` 逐页读完，再按其 `instructions` 把主席汇总写到 `drafts/chair.json`，包含 `summary`、`consensus`、`disagreements` 和 `next_evidence`。主席只比较和汇总，不重新研究，不替委员改结论，也不另给委员会研究状态；分歧本身就是结论，委员研究状态不同时必须写出分歧。
+- 用 `committee-validate --prepared <目录> --chair` 预检主席汇总，再用 `committee-save --prepared <目录>` 一并保存全部委员底稿和主席汇总。生成主席材料后改动过委员底稿或复核结果时会返回 `stale`，重新运行 `committee-chair` 后按新材料重写汇总；证据变化时重新运行 `committee-prepare`。保存后用 `committee-show <CIK> --as-of <同一时间> --mode <同一模式> --format markdown` 回读，向用户呈现委员会意见是否一致、各位委员的研究状态、结论与最强反证、主要分歧及如何裁决、下一步证据和完成度。需要某位委员的全文时，使用报告「委员底稿」一节的命令。

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 2.2.0 · 2026-12-03
+
+- Add the evidence review (`evidence-review` 0.1). After a memo passes its preflight and before it is saved, or before the committee chair compares the members, a reviewer that sees only the conclusions and the evidence they cite gives each conclusion one verdict: supported, partly supported, not supported or irrelevant evidence, with a reason and, when it relies on a passage, the sentence quoted word for word. It covers the thesis, the strongest counterevidence, the impact of new disclosures, the findings, the business check and each master's own sections; financial claims and quoted figures stay with the Python checks. New commands: `review-prepare` writes the review materials and a brief for the reviewer, and `review-validate` lets the reviewer check its own JSON without the database. `codex-validate` and `codex-save` take `--review`, and the committee reads `reviews/<member>.json` automatically.
+- Tie each review to the evidence, the exact draft and how it was run (`--isolation subagent` for a separate agent, `same-chat` for the chat that wrote the memo). A changed draft makes the review stale, and chair materials go stale when a member's review changes. A conclusion the review does not support lowers the memo to limited evidence, heads its list of gaps and cannot enter the committee's consensus, even through evidence another member also cites. Memos saved without a review say so; their completeness is unchanged. Reports add an evidence review section and the committee table a review column, and `pantheon audit` counts reviewed memos and unsupported conclusions.
+- The `pantheon` research entry runs the review on every memo: Claude Code opens a fresh subagent for each review, and Codex reviews in the same chat and reports that its independence rests on the workflow. AGENTS.md, the entry and the READMEs now name the signed-in Codex or Claude Code session, and the READMEs show a version badge.
+- Add a synthetic acceptance set of mismatched citations (`acceptance/evidence_review.py`): a reversed direction, the wrong segment, a plan written as done, the wrong period, an added cause, a company claim taken as fact, a counterevidence that is not one and a filing index used as support, plus two controls that must be supported.
+- Add `docs/roadmap.md` with the order of the next steps and the decisions taken.
 - License the project under MIT, including the Python package and Marketplace plugin distributions. Accept new contributions under the same license and retire the CLA workflow.
 
 ## 2.1.0 · 2026-12-01

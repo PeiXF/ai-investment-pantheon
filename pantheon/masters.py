@@ -28,13 +28,22 @@ def _no_lines(result, *, cited, escape):
     return []
 
 
+def _prose_statements(value):
+    """A section answered in prose is one conclusion: its text and the evidence it cites."""
+    if isinstance(value, dict) and isinstance(value.get("text"), str) and value.get("citations"):
+        return [("", "", value["text"], value["citations"])]
+    return []
+
+
 @dataclass(frozen=True)
 class Section:
     """A draft field that one master adds to the core draft.
 
     check(value, evidence_by_id) returns the result saved in the memo document under the same name, or raises a
     validation error. A null value is checked only in the listed modes. gaps(result) lists what keeps the memo from
-    being complete, and render(result, cited=..., escape=...) returns its Markdown lines.
+    being complete, and render(result, cited=..., escape=...) returns its Markdown lines. statements(value) lists
+    the conclusions of the draft value that the evidence review checks, as (path suffix, label suffix, text,
+    citations).
     """
 
     name: str
@@ -44,6 +53,7 @@ class Section:
     modes: frozenset = frozenset()
     gaps: Callable = _no_gaps
     render: Callable = _no_lines
+    statements: Callable = _prose_statements
 
 
 @dataclass(frozen=True)
@@ -127,6 +137,16 @@ def _owner_earnings_gaps(cash):
     return [f"股东盈余待核查{item}" for item in cash["missing"]]
 
 
+def _owner_earnings_statements(value):
+    """The amounts are recomputed by Python; the review checks the reasons given for each assumption."""
+    if not isinstance(value, dict):
+        return []
+    return [(f".{key}", f"·{title}", item["rationale"], item["citations"])
+            for key, title in (("maintenance_capex", "维护投入"), ("working_capital", "增量营运资金"))
+            if isinstance(item := value.get(key), dict) and isinstance(item.get("rationale"), str)
+            and item.get("citations")]
+
+
 BUFFETT = Master(
     key="buffett",
     name="沃伦·巴菲特",
@@ -148,7 +168,8 @@ BUFFETT = Master(
     }),
     sections=(
         Section("owner_earnings", "股东盈余", OWNER_EARNINGS_INSTRUCTIONS, owner_earnings.calculate,
-                modes=frozenset({"financial", "full"}), gaps=_owner_earnings_gaps, render=owner_earnings.render_lines),
+                modes=frozenset({"financial", "full"}), gaps=_owner_earnings_gaps, render=owner_earnings.render_lines,
+                statements=_owner_earnings_statements),
     ),
 )
 

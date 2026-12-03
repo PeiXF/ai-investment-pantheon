@@ -404,6 +404,10 @@ def render(document):
         if audit["without_tier_one"]:
             content.append(f"缺少一级证据支持的结论：{'、'.join(audit['without_tier_one'])}。")
         _section(lines, "证据分级", *map(_text, content))
+    if "evidence_review" in document:
+        from .review import render_lines as review_lines
+
+        _section(lines, "证据复核", *review_lines(document["evidence_review"], escape=_text))
     if gaps := memo.get("next_evidence"):
         _section(lines, "下一步证据", *(f"- {_text(gap)}" for gap in gaps))
     if quality["issues"]:

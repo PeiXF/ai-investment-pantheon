@@ -22,6 +22,8 @@ from .finance.valuation import calculate
 from .monitoring import scheduler as monitor
 from .monitoring.watch import check_watchlist, watch_text
 from .research import audit as memo_audit, codex, committee, report
+from .research import review as evidence_review
+from .research.draft import DraftValidationError
 from .research.workflow import show
 from .screening import universe as screen
 from .masters import DEFAULT_MASTER, MASTERS, RESEARCH_MODES as MODES
@@ -192,14 +194,19 @@ def draft_scope(args):
     if any((args.cik, args.as_of, args.mode, args.master, args.research_key, args.filing, args.scenarios,
             args.revise)):
         raise ValueError("--prepared 已记录研究范围，请勿同时指定 CIK 或研究范围参数")
-    prepared = load_json(args.prepared.expanduser())
+    return prepared_scope(args.prepared, args.db)
+
+
+def prepared_scope(path, db):
+    """The research scope that codex-prepare --output recorded with the materials."""
+    prepared = load_json(path.expanduser())
     if isinstance(prepared, dict) and "committee" in prepared:
         raise ValueError("这是投资委员会的委员材料，请用 committee-validate 预检，最后由 committee-save 统一保存")
     request = prepared.get("request") if isinstance(prepared, dict) else None
     if (not isinstance(request, dict) or request.get("version") != 1
             or not isinstance(prepared.get("research_key"), str)):
         raise ValueError("该文件没有可续接的研究范围，请重新运行 codex-prepare --output")
-    if request.get("database") != str(args.db):
+    if request.get("database") != str(db):
         raise ValueError("研究材料属于另一个数据库，请使用准备材料时的 --data-dir 或 --db")
     job_id = request.get("job_id")
     # Materials prepared before masters were recorded belong to the default master.
@@ -244,42 +251,138 @@ def execute_draft(args):
         if isinstance(error, json.JSONDecodeError):
             error = f"底稿 JSON 第 {error.lineno} 行第 {error.colno} 列无效"
         return {"status": "invalid", "issues": [{"path": "$", "evidence_ids": [], "message": str(error)}]}
-    if scenarios is not None:
+    review = None
+    if args.review is not None:
         try:
-            spec = load_json(scenarios.expanduser(), decimals=True)
-        except (OSError, ValueError) as error:
-            if not (validating and args.prepared):
-                raise
-            return {"status": "stale", "issues": [{"path": "$", "evidence_ids": [],
-                     "message": f"无法读取原估值情景，请修正后重新准备研究证据。{error}"}]}
-    else:
-        spec = None
+            review = read_draft(args.review)
+        except ValueError as error:
+            if not validating:
+                raise ValueError(f"复核结果无法读取：{error}") from None
+            if isinstance(error, json.JSONDecodeError):
+                error = f"复核结果 JSON 第 {error.lineno} 行第 {error.colno} 列无效"
+            return {"status": "invalid", "issues": [{"path": "review", "evidence_ids": [], "message": str(error)}]}
+    try:
+        spec = scenario_spec(scenarios)
+    except (OSError, ValueError) as error:
+        if not (validating and args.prepared):
+            raise
+        return {"status": "stale", "issues": [{"path": "$", "evidence_ids": [],
+                 "message": f"无法读取原估值情景，请修正后重新准备研究证据。{error}"}]}
     handler = codex.validate if validating else codex.save
     with database(args.db, read_only=validating) as connection:
-        return handler(connection, Skills(args.skills), draft=draft, spec=spec, **request)
+        return handler(connection, Skills(args.skills), draft=draft, spec=spec, review=review, **request)
+
+
+def scenario_spec(scenarios):
+    return load_json(scenarios.expanduser(), decimals=True) if scenarios is not None else None
+
+
+ISOLATION_HINT = "<subagent|same-chat>"
+
+
+def review_brief(materials, pages, review, *, member=None):
+    """Instructions for the agent that reviews a memo from the review materials alone."""
+    quoted = shlex.quote(str(materials))
+    subject = f"投资委员会委员 {MASTERS[member].name} 的底稿" if member else "一份研究底稿"
+    return (f"你是 AI Investment Pantheon 的证据复核员，复核{subject}中的结论是否被所引证据支持。只读取复核材料 "
+            f"{materials}，不要打开底稿、研究材料、其他委员的文件或主席材料。用 `pantheon codex-page {quoted} --page N` "
+            f"从第 1 页依次读到第 {pages} 页，读完再判断。按材料 instructions 把 JSON 写到 {review}。运行 "
+            f"`pantheon review-validate --materials {quoted}`，按返回的 issues 修正，直到 status 为 valid。只判断结论与证据"
+            "是否对得上：不补充新证据，不评价观点对错，不改写结论，也不要修改其他文件。完成后只回报 status 和各判定的数量。")
+
+
+def execute_review_prepare(args):
+    """Write the review materials for a memo that passes its preflight, and the brief for the reviewer."""
+    prepared = args.prepared.expanduser().resolve()
+    skills = Skills(args.skills)
+    database_option = f"pantheon --db {shlex.quote(str(args.db))}"
+    if prepared.is_dir():
+        if args.member is None or args.draft is not None:
+            raise ValueError("复核委员会委员的底稿时用 --member <键名>，底稿取 drafts/<键名>.json")
+        run, scope = committee_scope(args)
+        drafts = committee_drafts(run, [args.member])
+        if isinstance(drafts.get(args.member), committee.Unreadable):
+            return {"status": "invalid", "member": args.member,
+                    "issues": [{"path": "$", "evidence_ids": [], "message": drafts[args.member].message}]}
+        with database(args.db, read_only=True) as connection:
+            result = committee.review_materials(connection, skills, scope, drafts, args.member, args.isolation)
+        output = (args.output or run / f"review-{args.member}.json").expanduser().resolve()
+        target = run / "reviews" / f"{args.member}.json"
+        check = f"{database_option} committee-validate --prepared {shlex.quote(str(run))} --member {args.member}"
+    else:
+        if args.member is not None or args.draft is None:
+            raise ValueError("复核单人底稿时用 --draft <底稿文件>；--member 只用于委员会材料目录")
+        request = prepared_scope(prepared, args.db)
+        spec = scenario_spec(request.pop("scenarios"))
+        draft = read_draft(args.draft)
+        with database(args.db, read_only=True) as connection:
+            result = codex.review_materials(connection, skills, draft=draft, isolation=args.isolation, spec=spec,
+                                            **request)
+        output = (args.output or prepared.with_name(f"{prepared.stem}-review.json")).expanduser().resolve()
+        draft_path = args.draft.expanduser().resolve()
+        target = draft_path.with_name(f"{draft_path.stem}-review.json")
+        quoted = (shlex.quote(str(prepared)), shlex.quote(str(draft_path)), shlex.quote(str(target)))
+        check = f"{database_option} codex-validate --prepared {quoted[0]} --draft {quoted[1]} --review {quoted[2]}"
+    if result["status"] != "ready":
+        return result
+    if output in {prepared, target, args.db}:
+        raise ValueError("复核材料需要独立的输出文件")
+    write_prepared(output, {**result, "review": str(target)})
+    pages = len(codex.pages(result))
+    summary = {"status": "ready", "review_key": result["review_key"], "isolation": result["isolation"],
+               "conclusions": len(result["research"]["conclusions"]), "materials": str(output), "pages": pages,
+               "review": str(target), "brief": review_brief(output, pages, target, member=args.member),
+               "check": f"pantheon review-validate --materials {shlex.quote(str(output))}", "preflight": check}
+    return {**summary, "member": args.member} if args.member else summary
+
+
+def execute_review_validate(args):
+    """The reviewer's own preflight: check the review against its materials, without the database."""
+    materials = load_json(args.materials.expanduser())
+    if not isinstance(materials, dict) or not isinstance(materials.get("review"), str):
+        raise ValueError("这不是 review-prepare 写出的复核材料")
+    path = (args.review or Path(materials["review"])).expanduser()
+    try:
+        review = read_draft(path)
+    except FileNotFoundError:
+        return {"status": "missing", "issues": [{"path": "review", "evidence_ids": [],
+                                                 "message": f"尚未提交复核结果：{path}"}]}
+    except ValueError as error:
+        if isinstance(error, json.JSONDecodeError):
+            error = f"复核结果 JSON 第 {error.lineno} 行第 {error.colno} 列无效"
+        return {"status": "invalid", "issues": [{"path": "review", "evidence_ids": [], "message": str(error)}]}
+    try:
+        record = evidence_review.check_materials(review, materials)
+    except DraftValidationError as error:
+        return {"status": "invalid", "review_key": materials.get("review_key"), "issues": error.issues}
+    return {"status": "valid", "review_key": record["review_key"], "isolation": record["isolation"],
+            "counts": record["counts"], "failing": record["failing"], "issues": []}
 
 
 def execute_committee(args):
     run, scope = committee_scope(args)
     drafts = committee_drafts(run, [*scope["members"], "chair"])
+    reviews = committee_drafts(run, scope["members"], folder="reviews")
     skills = Skills(args.skills)
     database_option = f"pantheon --db {shlex.quote(str(args.db))}"
     prepared = shlex.quote(str(run))
     if args.command == "committee-validate":
         with database(args.db, read_only=True) as connection:
             if args.member:
-                return committee.validate(connection, skills, scope, drafts, member=args.member)
+                return committee.validate(connection, skills, scope, drafts, member=args.member, reviews=reviews)
             chair_draft, key = committee_chair_inputs(run, drafts)
-            return committee.validate(connection, skills, scope, drafts, chair=chair_draft, chair_materials_key=key)
+            return committee.validate(connection, skills, scope, drafts, chair=chair_draft, chair_materials_key=key,
+                                      reviews=reviews)
     if args.command == "committee-chair":
         with database(args.db, read_only=True) as connection:
-            result = committee.chair(connection, skills, scope, drafts)
+            result = committee.chair(connection, skills, scope, drafts, reviews)
         if result["status"] != "ready":
             return result
         path = run / CHAIR_MATERIALS
         write_prepared(path, result)
         return {"status": "ready", "research_key": result["research_key"], "chair": str(path),
                 "pages": len(codex.pages(result)), "agreement": result["research"]["agreement"],
+                "reviews": {row["member"]: row["review"] for row in result["research"]["comparison"]},
                 "next": f"codex-page {shlex.quote(str(path))} --page 1", "draft": str(run / "drafts" / "chair.json"),
                 "preflight": f"{database_option} committee-validate --prepared {prepared} --chair",
                 "save": f"{database_option} committee-save --prepared {prepared}"}
@@ -289,7 +392,7 @@ def execute_committee(args):
     if chair_draft is None:
         raise ValueError(f"尚未提交主席汇总：{run / 'drafts' / 'chair.json'}")
     with database(args.db) as connection:
-        result = committee.save(connection, skills, scope, drafts, chair_draft, key)
+        result = committee.save(connection, skills, scope, drafts, chair_draft, key, reviews)
     chosen = "" if list(scope["members"]) == list(committee.default_panel(scope["mode"])) else \
         f" --members {','.join(scope['members'])}"
     return {**result, "show": f"{database_option} committee-show {scope['cik']} --as-of "
@@ -343,11 +446,11 @@ def committee_scope(args):
                  "spec": spec, "key": manifest["research_key"]}
 
 
-def committee_drafts(run, names):
-    """Drafts saved under drafts/<name>.json; unreadable files are reported with their member."""
+def committee_drafts(run, names, folder="drafts"):
+    """Drafts saved under drafts/<name>.json (reviews under reviews/); unreadable files are reported with their member."""
     drafts = {}
     for name in names:
-        path = run / "drafts" / f"{name}.json"
+        path = run / folder / f"{name}.json"
         if not path.is_file():
             continue
         try:
@@ -408,7 +511,9 @@ def write_committee(args, result, scenarios, sources):
         members.append({"master": key, "name": MASTERS[key].name, "skills": material["skills"],
                         "baseline": material["baseline"], "materials": str(path), "pages": pages, "draft": str(draft),
                         "brief": member_brief(MASTERS[key].name, key, subject, result["as_of"], args.mode, path, pages,
-                                              draft, run, args.db)})
+                                              draft, run, args.db),
+                        "review": f"pantheon --db {shlex.quote(str(args.db))} review-prepare --prepared "
+                                  f"{shlex.quote(str(run))} --member {key} --isolation {ISOLATION_HINT}"})
     database_option = f"pantheon --db {shlex.quote(str(args.db))}"
     summary = {
         **{field: result[field] for field in ("status", "as_of", "mode", "members", "research_key", "baseline")},
@@ -494,6 +599,7 @@ def parser():
         cmd.add_argument("--research-key", help="准备证据时返回的 research_key")
         cmd.add_argument("--prepared", type=Path, help="从已保存的研究材料恢复范围和 research_key")
         cmd.add_argument("--draft", type=Path, help="底稿 JSON 文件，省略时从标准输入读取")
+        cmd.add_argument("--review", type=Path, help="证据复核结果 JSON，由 review-prepare 的材料写出")
     for cmd in (prepare, validate, save):
         cmd.add_argument("--scenarios", type=Path, help="人工提供的条件估值情景及证据")
         cmd.add_argument("--filing", action="append", default=[], type=accession_number, metavar="ACCESSION",
@@ -526,6 +632,17 @@ def parser():
     chair.add_argument("--prepared", type=Path, required=True, help="committee-prepare 返回的 prepared 目录")
     adopt = sub.add_parser("committee-save", help="复核全部委员底稿和主席汇总后一并保存")
     adopt.add_argument("--prepared", type=Path, required=True, help="committee-prepare 返回的 prepared 目录")
+    reviewing = sub.add_parser("review-prepare", help="为通过预检的底稿准备证据复核材料")
+    reviewing.add_argument("--prepared", type=Path, required=True,
+                           help="codex-prepare --output 写出的研究材料，或 committee-prepare 返回的 prepared 目录")
+    reviewing.add_argument("--draft", type=Path, help="单人研究的底稿 JSON 文件")
+    reviewing.add_argument("--member", choices=list(MASTERS), help="委员会中要复核的委员键名")
+    reviewing.add_argument("--isolation", choices=list(evidence_review.ISOLATION), required=True,
+                           help="复核方式：subagent 为只读复核材料的独立子 agent，same-chat 为撰写底稿的同一对话")
+    reviewing.add_argument("--output", type=Path, help="复核材料的输出文件")
+    review_check = sub.add_parser("review-validate", help="复核员按复核材料预检自己的复核结果，不读取数据库")
+    review_check.add_argument("--materials", type=Path, required=True, help="review-prepare 写出的复核材料")
+    review_check.add_argument("--review", type=Path, help="复核结果 JSON，默认取材料中记录的路径")
     minutes = sub.add_parser("committee-show", help="读取指定截止时点的最近一次投资委员会")
     minutes.add_argument("cik")
     minutes.add_argument("--as-of", required=True)
@@ -646,6 +763,10 @@ def execute(args):
         return execute_draft(args)
     if args.command in ("committee-validate", "committee-chair", "committee-save"):
         return execute_committee(args)
+    if args.command == "review-prepare":
+        return execute_review_prepare(args)
+    if args.command == "review-validate":
+        return execute_review_validate(args)
     with database(args.db) as connection:
         if args.command == "resolve":
             rows = connection.execute("SELECT cik, name, tickers, fetched_at FROM company WHERE dataset = 'sec'")
@@ -719,7 +840,9 @@ def execute(args):
                                             if isinstance(value, list)},
                         "next": f"codex-page {quoted} --page 1",
                         "preflight": f"pantheon --db {shlex.quote(str(args.db))} "
-                                     f"codex-validate --prepared {quoted}{draft_option}"}
+                                     f"codex-validate --prepared {quoted}{draft_option}",
+                        "review": f"pantheon --db {shlex.quote(str(args.db))} review-prepare --prepared {quoted}"
+                                  f"{draft_option} --isolation {ISOLATION_HINT}"}
             return result
         if args.command == "committee-prepare":
             members = committee.panel(args.members, args.mode)
@@ -832,6 +955,8 @@ def main(argv=None):
         if args.command == "codex-validate" and result["status"] in {"invalid", "stale"}:
             return 1
         if args.command in ("committee-validate", "committee-chair") and result["status"] not in {"valid", "ready"}:
+            return 1
+        if args.command in ("review-prepare", "review-validate") and result["status"] not in {"valid", "ready"}:
             return 1
         return 0
     except KeyboardInterrupt:

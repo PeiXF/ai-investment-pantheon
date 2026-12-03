@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from pantheon.masters import MASTERS, SPECIALISTS
-from pantheon.skills import CORE, DCF_SCRIPT, LINK, PLUGIN_VERSION, SOURCES, VERSIONS, Skills
+from pantheon.skills import CORE, DCF_SCRIPT, LINK, PLUGIN_VERSION, REVIEWERS, SOURCES, VERSIONS, Skills
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -59,6 +59,10 @@ def test_marketplace_manifests():
     assert codex["version"] == portable["version"] == PLUGIN_VERSION
     project = (ROOT / "pyproject.toml").read_text(encoding="utf-8").split("[project]", 1)[1]
     assert f'version = "{PLUGIN_VERSION}"' in project.split("\n[", 1)[0].splitlines()
+    for readme in ("README.md", "README.zh-CN.md"):
+        # The version badge is a fixed label, so every release updates it with the plugin version.
+        text = (ROOT / readme).read_text(encoding="utf-8")
+        assert f'alt="Version {PLUGIN_VERSION}"' in text and f"badge/Version-{PLUGIN_VERSION}-" in text
     assert codex["description"] == portable["description"]
     assert codex["skills"] == "./skills/"
     assert portable["extensions"] == {"com.openai": {"interface": codex["interface"]}}
@@ -102,6 +106,7 @@ def test_claude_marketplace_manifests_and_default_skill_layout():
     assert commands == {
         "/pantheon:pantheon", "/pantheon:buffett-investing", "/pantheon:munger-investing",
         "/pantheon:business-moat", "/pantheon:financial-forensics", "/pantheon:intrinsic-valuation",
+        "/pantheon:evidence-review",
     }
 
 
@@ -114,7 +119,7 @@ def test_marketplace_skills_and_routing_contract(tmp_path):
     fallback = Path("references/specialists")
     specialists = set(SPECIALISTS)
     master_skills = {master.skill for master in MASTERS.values()}
-    assert master_skills | specialists == set(VERSIONS)
+    assert master_skills | specialists | set(REVIEWERS) == set(VERSIONS)
     for name in methods.check():
         expected = file_contents(SOURCE / SOURCES[name])
         if name in master_skills:
@@ -139,6 +144,9 @@ def test_marketplace_skills_and_routing_contract(tmp_path):
     route = skills / CORE / "references/routing-rules.md"
     instructions = route.read_text(encoding="utf-8")
     assert "../<专业名>/SKILL.md" in instructions
+    for name in REVIEWERS:
+        # Only the research entry runs a reviewer, so no master skill carries a copy of it.
+        assert not any((skills / master.skill / fallback / name).exists() for master in MASTERS.values())
     for name in specialists:
         assert f"`{name}`" in instructions
         assert (route.parent.parent / f"../{name}/SKILL.md").is_file()

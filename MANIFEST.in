@@ -16,4 +16,6 @@ include acceptance/blind_review.py
 include acceptance/real_fixtures.py
 include acceptance/real-fixtures.json
 include acceptance/evidence/research-quality/synthetic-pair.json
+include acceptance/evidence_review.py
+include acceptance/evidence/evidence-review/mismatch-cases.json
 global-exclude .DS_Store *.py[cod] .env .env.* *.sqlite* *.db *.db-* *.log *.pem *.key

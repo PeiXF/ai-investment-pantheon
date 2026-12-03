@@ -108,14 +108,26 @@ pantheon show 320193 --as-of 2025-01-31 --mode financial --format markdown
 
 ```sh
 pantheon codex-validate --prepared prepared/320193-financial.json --draft draft.json
-pantheon codex-save --prepared prepared/320193-financial.json --draft draft.json
+pantheon review-prepare --prepared prepared/320193-financial.json --draft draft.json --isolation subagent
+pantheon review-validate --materials prepared/320193-financial-review.json
+pantheon codex-validate --prepared prepared/320193-financial.json --draft draft.json --review draft-review.json
+pantheon codex-save --prepared prepared/320193-financial.json --draft draft.json --review draft-review.json
 ```
 
 - `valid` 表示草稿通过预检，`unchanged` 表示可以回读已保存的同一证据底稿。
 - `invalid` 返回 `issues`，含草稿字段路径、可定位的证据编号和说明。路径中的数组下标从零开始。修正相应字段后可用原材料重试。
 - `stale` 表示待处理的证据、情景或旧底稿已经变化。用同一研究范围重新准备，阅读变化后更新草稿。
 
-预检以只读方式打开 SQLite，失效或草稿错误的退出码为 1。保存仍在事务内重新检查版本和草稿。`--draft` 省略时从标准输入读取。早期材料文件可沿用原有的显式 CIK、截止时点和 `--research-key` 调用方式，或重新准备后使用 `--prepared`。
+预检以只读方式打开 SQLite，失效或草稿错误的退出码为 1。
+
+### 证据复核
+
+预检通过后，由另一位复核者逐条核对结论是否被它自己引用的证据支持。复核覆盖核心论点、最强反证、新披露的影响、研究发现、商业快筛和大师专属字段；财务定量结论和原文数字已由程序复算或定位，不在范围内。
+
+- `review-prepare` 从通过预检的底稿抽出结论，附上每条结论所引证据的原文或数值，写出复核材料（默认为研究材料同目录的 `<文件名>-review.json`），并返回交给复核员的 `brief`、复核结果路径（默认为底稿同目录的 `<底稿名>-review.json`）和预检命令。复核材料不含底稿其余部分，也不含大师名称。`--isolation` 记录复核方式：`subagent` 是只读复核材料的独立子 agent，`same-chat` 是撰写底稿的同一对话，报告会注明后者的独立性只靠流程约束。
+- 复核结果为 `{"review_key", "isolation", "verdicts"}`，每条结论一项判定：支持、部分支持、不支持或证据不相关，附理由；支持和部分支持还要给出所依据的证据和从中逐字摘取的原句。`review-validate --materials <复核材料>` 不读数据库，只核对格式、覆盖面和摘录，供复核员自检。
+- `codex-validate` 和 `codex-save` 加 `--review` 时，程序按当前证据和底稿重新抽取结论，核对 `review_key` 和每条判定。`review_key` 由研究范围、底稿内容和复核方式算出，底稿改动后旧复核失效，需要重新复核。
+- 判为不支持或证据不相关的结论把底稿完成度降为证据有限，排在完成度依据的最前面；研究状态随之按完成度校正。不带 `--review` 也能保存，报告标明「未经证据复核」，`audit` 分别统计经复核的底稿和复核不支持的结论。保存仍在事务内重新检查版本和草稿。`--draft` 省略时从标准输入读取。早期材料文件可沿用原有的显式 CIK、截止时点和 `--research-key` 调用方式，或重新准备后使用 `--prepared`。
 
 ### 股东盈余
 
@@ -172,6 +184,9 @@ pantheon codex-save --prepared prepared/320193-financial.json --draft draft.json
 pantheon committee-prepare 320193 --as-of 2025-01-31 --mode full
 pantheon codex-page <prepared>/buffett.json --page 1
 pantheon committee-validate --prepared <prepared> --member buffett
+pantheon review-prepare --prepared <prepared> --member buffett --isolation subagent
+pantheon review-validate --materials <prepared>/review-buffett.json
+pantheon committee-validate --prepared <prepared> --member buffett
 pantheon committee-chair --prepared <prepared>
 pantheon committee-validate --prepared <prepared> --chair
 pantheon committee-save --prepared <prepared>
@@ -181,7 +196,8 @@ pantheon committee-show 320193 --as-of 2025-01-31 --mode full --format markdown
 - `committee-prepare` 默认把材料写到 `<数据目录>/prepared/<CIK>-committee-<模式>/run-<research_key 前缀>/`，返回值中的 `prepared` 就是这个目录。目录里有委员会清单 `committee.json` 和每位委员一份材料 `<键名>.json`；委员把底稿写到 `drafts/<键名>.json`，主席写到 `drafts/chair.json`。`independent_drafts` 列出每位委员的材料、页数、底稿路径和可直接交给子 agent 的 `brief`。`--members buffett,munger` 指定委员，至少两位；`--revise`、`--filing`、`--scenarios`、`--cached-only` 与 `codex-prepare` 相同。证据和上次委员会都没有变化时返回 `unchanged`。
 - 所有委员读同一份证据：任一委员需要的额外证据（例如芒格在 `financial`、`full` 模式采集的代理声明）对全体委员可见，各委员仍按自己的方法和专属字段撰写，校验规则与单人底稿相同。委员材料只能用 `committee-validate` 预检，不能用 `codex-save` 单独保存。
 - Claude Code 可为每位委员开一个子 agent 并行撰写，委员之间看不到彼此的底稿。Codex 在同一对话中依次撰写，独立性靠流程约束：按顺序逐位撰写，每位预检通过后再写下一位，不回看也不改动已通过的底稿。
-- `committee-chair` 在全部委员底稿通过后写出主席材料 `chair.json`，其中有程序提取的可比字段：经完成度校正的研究状态、证据把握、结论、最强反证、改变判断的条件和首要缺口，以及研究状态和证据把握的分布。主席汇总包含 `summary`、`consensus`（至少两位委员共同支持的判断）、`disagreements`（至少两位委员的立场、分歧来源和如何裁决）和 `next_evidence`，只能引用相应委员已经引用过的证据。委员研究状态不同时必须写出分歧。生成主席材料后改动委员底稿，预检和保存会返回过期，需要重新运行 `committee-chair`。
+- 每位委员通过预检后逐位做证据复核：`review-prepare --member <键名>` 写出 `review-<键名>.json`，复核结果写到 `reviews/<键名>.json`，规则与单人底稿相同。`committee-validate --member`、`committee-chair` 和 `committee-save` 自动读取复核结果；复核结果与委员底稿不符时该委员预检不通过。Claude Code 为每份底稿另开一个子 agent 复核，Codex 在同一对话里复核。
+- `committee-chair` 在全部委员底稿通过后写出主席材料 `chair.json`，其中有程序提取的可比字段：经完成度校正的研究状态、证据把握、结论、最强反证、改变判断的条件和首要缺口，以及研究状态和证据把握的分布。主席汇总包含 `summary`、`consensus`（至少两位委员共同支持的判断）、`disagreements`（至少两位委员的立场、分歧来源和如何裁决）和 `next_evidence`，只能引用相应委员已经引用过的证据；共识还不能引用只由复核判为不支持或证据不相关的结论引用的证据。委员研究状态不同时必须写出分歧。生成主席材料后改动委员底稿或复核结果，预检和保存会返回过期，需要重新运行 `committee-chair`。
 - `committee-save` 重新核对证据、全部委员底稿和主席汇总，在一个事务里保存。委员会的完成度由委员底稿决定，任一委员证据有限时为证据有限。委员底稿另成一链，不作为单人研究、监测和快筛对照的基线；用 `memos --backend committee` 列出，用 `show <CIK> --as-of <时间> --mode <模式> --master <键名> --backend committee --format markdown` 查看全文。监测待办、批量筛查和观察名单仍按单人流程进行。
 
 ## v1.0 范围与验收
