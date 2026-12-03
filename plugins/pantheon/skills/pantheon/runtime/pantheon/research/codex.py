@@ -79,11 +79,14 @@ def pages(prepared):
 
 
 def page(prepared, number):
+    """One page of research materials, or of review materials, which carry the review_key and isolation the reviewer
+    copies into its result instead of a research_key."""
     parts = pages(prepared)
     if not 1 <= number <= len(parts):
         raise ValueError(f"页码应为 1–{len(parts)}")
     content = parts[number - 1]
-    return {"research_key": prepared["research_key"], "page": number, "pages": len(parts), "parts": list(content),
+    keys = {name: prepared[name] for name in ("research_key", "review_key", "isolation") if name in prepared}
+    return {**keys, "page": number, "pages": len(parts), "parts": list(content),
             "content": content, "next": f"--page {number + 1}" if number < len(parts) else None}
 
 

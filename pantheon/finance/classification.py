@@ -11,10 +11,12 @@ from decimal import Decimal, localcontext
 
 from ..common import digest
 from ..edgar.facts import compact_fact, facts_at
-from .metrics import EQUITY, REVENUE
+from .metrics import EQUITY, PRETAX_INCOME, REVENUE
 
 NET_INCOME = "NetIncomeLoss"
 OPERATING_INCOME = "OperatingIncomeLoss"
+# Operating income, or pre-tax income for companies that do not report it, as the other measures do.
+MARGIN_SOURCES = ((OPERATING_INCOME, "营业利润率"), *((tag, "税前利润率") for tag in PRETAX_INCOME))
 SHARE_TAGS = (("dei", "EntityCommonStockSharesOutstanding"), ("us-gaap", "CommonStockSharesOutstanding"))
 MAX_YEARS = 6
 MIN_YEARS = 3
@@ -32,7 +34,7 @@ THRESHOLDS = {
     "turnaround_loss_lookback_years": 2,
     "asset_play_min_book_to_market": "1.0",
 }
-METHOD = ("林奇六类：按净利润复合增长（首末年利润不全为正时按收入）分缓慢增长、稳定增长、快速增长；营业利润率波幅和收入最大降幅判断周期型；"
+METHOD = ("林奇六类：按净利润复合增长（首末年利润不全为正时按收入）分缓慢增长、稳定增长、快速增长；营业利润率（未申报营业利润时用税前利润率）波幅和收入最大降幅判断周期型；"
           "最近一年由亏转盈判断困境反转；账面净资产不低于市值判断资产型，后者需要已核实报价")
 
 
@@ -70,6 +72,33 @@ def _consecutive(ends):
     return chain
 
 
+def _revenue_series(annual):
+    """The revenue tag whose consecutive fiscal years end latest, then run longest; earlier tags in REVENUE win ties.
+
+    Companies move between revenue tags, for example to RevenueFromContractWithCustomerExcludingAssessedTax after
+    ASC 606, so the first tag present may hold only years long past.
+    """
+    best = None
+    for tag in REVENUE:
+        rows = annual.get(("us-gaap", tag))
+        if not rows:
+            continue
+        chain = _consecutive(rows)
+        rank = (chain[0], len(chain))
+        if best is None or rank > best[0]:
+            best = (rank, tag, rows)
+    return (best[1], best[2]) if best else (None, {})
+
+
+def _margin_source(annual, ends):
+    """The income line for the margin range: the first of MARGIN_SOURCES reported for at least MIN_YEARS of `ends`."""
+    for tag, label in MARGIN_SOURCES:
+        rows = annual.get(("us-gaap", tag), {})
+        if sum(end in rows for end in ends) >= MIN_YEARS:
+            return tag, label, rows
+    return None, None, {}
+
+
 def _cagr(first, last, years):
     if first <= 0 or last <= 0 or years <= 0:
         return None
@@ -89,11 +118,9 @@ def _growth_class(growth):
 def classify(connection, cik, cutoff, *, quote=None):
     """One K- record. `quote` is a verified Q- record; without it the asset test reports the price as unverified."""
     annual, instant = _annual_rows(connection, cik, cutoff)
-    revenue_tag = next((tag for tag in REVENUE if ("us-gaap", tag) in annual), None)
-    revenue = annual.get(("us-gaap", revenue_tag), {}) if revenue_tag else {}
+    revenue_tag, revenue = _revenue_series(annual)
     ends = list(reversed(_consecutive(revenue)))
     net_income = annual.get(("us-gaap", NET_INCOME), {})
-    operating = annual.get(("us-gaap", OPERATING_INCOME), {})
     inputs, metrics, basis, classes = [], {"fiscal_years": ends, "revenue_tag": revenue_tag}, {}, []
     record = {"label": "公司类别", "kind": "lynch_classification", "unit": "classes", "method": METHOD,
               "thresholds": dict(THRESHOLDS), "book_ranges": {key: list(value) for key, value in BOOK_RANGES.items()},
@@ -124,19 +151,21 @@ def classify(connection, cik, cutoff, *, quote=None):
         basis[key] = f"{ends[0]} 至 {ends[-1]} 的{source}复合增长 {growth * 100:.1f}%"
     metrics["growth_basis"] = growth_basis if growth is not None else None
 
+    margin_tag, margin_label, operating = _margin_source(annual, ends)
     margins = [Decimal(operating[end]["value"]) / sales[index]
                for index, end in enumerate(ends) if end in operating and sales[index] > 0]
     inputs.extend(compact_fact(operating[end]) for end in ends if end in operating)
     declines = [sales[index] / sales[index - 1] - 1 for index in range(1, len(sales)) if sales[index - 1] > 0]
     worst = min(declines, default=None)
     margin_range = max(margins) - min(margins) if len(margins) >= MIN_YEARS else None
-    metrics.update(operating_margin_range=_ratio(margin_range) if margin_range is not None else None,
+    metrics.update(margin_tag=margin_tag,
+                   operating_margin_range=_ratio(margin_range) if margin_range is not None else None,
                    largest_revenue_change=_ratio(worst) if worst is not None else None)
     if (margin_range is not None and worst is not None
             and margin_range >= Decimal(THRESHOLDS["cyclical_min_margin_range"])
             and -worst >= Decimal(THRESHOLDS["cyclical_min_revenue_decline"])):
         classes.append("cyclical")
-        basis["cyclical"] = (f"营业利润率波幅 {margin_range * 100:.1f} 个百分点，收入最大同比降幅 {-worst * 100:.1f}%")
+        basis["cyclical"] = (f"{margin_label}波幅 {margin_range * 100:.1f} 个百分点，收入最大同比降幅 {-worst * 100:.1f}%")
 
     lookback = THRESHOLDS["turnaround_loss_lookback_years"]
     losses = [ends[index] for index in range(len(ends) - 1 - lookback, len(ends) - 1)

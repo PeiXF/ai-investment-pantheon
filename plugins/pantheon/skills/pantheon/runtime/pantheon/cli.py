@@ -618,7 +618,7 @@ def parser():
     prepare = sub.add_parser("codex-prepare", help="为当前 Codex 对话准备证据或返回可复用底稿")
     validate = sub.add_parser("codex-validate", help="只读预检底稿并返回需要修正的字段和证据编号")
     save = sub.add_parser("codex-save", help="核对当前证据并保存 Codex 对话生成的 JSON 底稿")
-    paged = sub.add_parser("codex-page", help="分页读取 codex-prepare --output 写出的研究材料")
+    paged = sub.add_parser("codex-page", help="分页读取 codex-prepare --output 写出的研究材料或 review-prepare 写出的复核材料")
     paged.add_argument("prepared", type=Path)
     paged.add_argument("--page", type=int, default=1)
     show_memo = sub.add_parser("show", help="读取指定截止时点的最近底稿")

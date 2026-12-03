@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 2.4.1 · 2026-12-03
+
+- Fix the evidence review's reading step. The reviewer brief says to page through the review materials with `codex-page`, which stopped with an error because review materials carry a `review_key` rather than a `research_key`. Pages of review materials now carry the `review_key` and the `isolation` the reviewer copies into its result. The mismatched-citation acceptance set passed with a separate reviewer agent: 10 of 10 verdicts as expected, all 8 mismatches caught. Its brief now quotes paths, so it works from folders whose names contain spaces.
+- Fix two gaps in the company classes found by checking real companies. The revenue tag is now the one whose consecutive fiscal years end latest, so a company that moved to `RevenueFromContractWithCustomerExcludingAssessedTax` after ASC 606 is no longer read from its old tag and reported as lacking history (Nucor). The cyclical test reads pre-tax income when a company reports no operating income, as the other measures do, and the record names the line in `margin_tag`.
+
 ## 2.4.0 · 2026-12-03
 
 - Classify every company into Peter Lynch's six categories as `K-` evidence (`classification` collection). Python reads point-in-time annual SEC data for up to six consecutive fiscal years: the net income growth rate (revenue when the first or last year is not profitable) sorts slow growers, stalwarts and fast growers; the range of operating margins and the largest revenue decline mark cyclicals; a profit after losses in the two prior years marks a turnaround; and, with a verified quote, book equity at or above market value marks an asset play, which makes the record tier 3 and carries the quote's license. The book gives rough growth ranges; this version uses contiguous bands (below 7%, 7–16%, 16% and above), and every record states its thresholds and the book's ranges so a later calibration can replace them. Classes choose the valuation method and do not judge the business.

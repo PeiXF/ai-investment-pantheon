@@ -228,6 +228,11 @@ def test_review_commands_from_materials_to_the_saved_memo(tmp_path, proxy_fixtur
     review = Path(packet["review"])
     assert materials == output.with_name("single-review.json") and review == tmp_path / "draft-review.json"
     assert str(materials) in packet["brief"] and str(review) in packet["brief"] and "不要打开底稿" in packet["brief"]
+    # The reviewer reads its materials page by page, as the brief says; they carry a review_key, not a research_key.
+    pages = [run(capsys, "codex-page", materials, "--page", number) for number in range(1, packet["pages"] + 1)]
+    assert all(page["review_key"] == packet["review_key"] and page["isolation"] == "subagent"
+               and "research_key" not in page for page in pages)
+    assert pages[-1]["next"] is None and "conclusions" in json.dumps([page["content"] for page in pages])
     assert run(capsys, "review-validate", "--materials", materials, code=1)
     write(review, verdicts(json.loads(materials.read_text(encoding="utf-8"))))
     checked = run(capsys, "review-validate", "--materials", materials)
@@ -259,6 +264,8 @@ def test_committee_review_commands_use_the_run_directory(tmp_path, proxy_fixture
                  "same-chat")
     assert Path(packet["materials"]) == prepared / "review-munger.json"
     assert Path(packet["review"]) == prepared / "reviews/munger.json" and packet["member"] == "munger"
+    first = run(capsys, "codex-page", packet["materials"], "--page", 1)
+    assert first["review_key"] == packet["review_key"] and first["isolation"] == "same-chat"
     review = Path(packet["review"])
     review.parent.mkdir(exist_ok=True)
     write(review, verdicts(json.loads(Path(packet["materials"]).read_text(encoding="utf-8"))))
@@ -299,3 +306,16 @@ def test_mismatch_acceptance_cases_score_a_reviewer():
     assert expected["passed"] and expected["mismatches_caught"] == "8/8"
     lenient = acceptance.score(cases, prepared, answer(lambda case: "支持"))
     assert not lenient["passed"] and lenient["mismatches_caught"] == "0/8" and len(lenient["misses"]) == 8
+
+
+def test_mismatch_acceptance_brief_works_from_a_path_with_spaces(tmp_path, capsys):
+    from acceptance import evidence_review as acceptance
+
+    folder = tmp_path / "a folder"
+    assert acceptance.main(["prepare", "--output", str(folder / "materials.json"),
+                            "--review", str(folder / "review.json")]) == 0
+    brief = json.loads(capsys.readouterr().out)["brief"]
+    assert f"codex-page '{folder / 'materials.json'}' --page N" in brief
+    assert f"review-validate --materials '{folder / 'materials.json'}'" in brief
+    page = run(capsys, "codex-page", folder / "materials.json", "--page", 1)
+    assert page["page"] == 1 and "review_key" in page and page["isolation"] == "subagent"

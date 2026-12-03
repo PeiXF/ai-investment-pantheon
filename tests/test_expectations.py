@@ -66,7 +66,8 @@ def test_implied_return_and_duration_match_the_forward_model():
 
 # Lynch classes ---------------------------------------------------------------------------------------------------
 
-def seed(path, years, *, equity=None, shares=None):
+def seed(path, years, *, equity=None, shares=None, revenue_tag=lambda year: "Revenues",
+         operating_tag="OperatingIncomeLoss"):
     """A company with one 10-K per fiscal year and the given revenue, net income and operating income."""
     with database(path) as connection:
         connection.execute("INSERT INTO company VALUES (?, 'Synthetic Co', '[\"SYNT\"]', '[\"NYSE\"]', '3500', "
@@ -79,7 +80,7 @@ def seed(path, years, *, equity=None, shares=None):
                 "INSERT INTO filing (cik, accession, form, filed, period_end, accepted_at, available_at, source, "
                 "submissions_source, fetched_at) VALUES (?, ?, '10-K', ?, ?, ?, ?, 'https://www.sec.gov/x', 'x', ?)",
                 (CIK, accession, filed, f"{year}-12-31", available, available, available))
-            facts = [("Revenues", revenue), ("NetIncomeLoss", net), ("OperatingIncomeLoss", operating)]
+            facts = [(revenue_tag(year), revenue), ("NetIncomeLoss", net), (operating_tag, operating)]
             if index == len(years) - 1:
                 facts += [("StockholdersEquity", equity), ("EntityCommonStockSharesOutstanding", shares)]
             for tag, value in facts:
@@ -144,6 +145,32 @@ def test_asset_play_needs_a_verified_quote_and_inherits_its_tier(tmp_path):
     (tmp_path / "unpriced").mkdir()
     unpriced = classify(tmp_path / "unpriced", history("0.03"), None, equity=2000, shares=100)
     assert unpriced["metrics"]["asset_check"]["status"] == "price_unverified" and tier(unpriced) == 1
+
+
+def test_pre_tax_margin_stands_in_when_operating_income_is_not_reported(tmp_path):
+    """Some companies, such as steelmakers, report no operating income; the cyclical test then reads pre-tax income."""
+    path = tmp_path / "classes.sqlite3"
+    pretax = "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest"
+    rows = [(2019, 1000, 50, 80), (2020, 800, 20, 30), (2021, 1400, 200, 260), (2022, 1500, 220, 290),
+            (2023, 1200, 120, 160), (2024, 1100, 80, 110)]
+    seed(path, rows, operating_tag=pretax)
+    with database(path) as connection:
+        record = classification.classify(connection, CIK, "2025-06-30")
+    assert "cyclical" in record["value"] and record["metrics"]["margin_tag"] == pretax
+    assert record["basis"]["cyclical"].startswith("税前利润率波幅")
+
+
+def test_the_revenue_tag_with_the_latest_years_is_used(tmp_path):
+    """Companies change revenue tags; a tag left behind years ago must not cut the history short."""
+    path = tmp_path / "classes.sqlite3"
+    current = "RevenueFromContractWithCustomerExcludingAssessedTax"
+    seed(path, history("0.10", years=range(2018, 2025)),
+         revenue_tag=lambda year: "Revenues" if year == 2018 else current)
+    with database(path) as connection:
+        record = classification.classify(connection, CIK, "2025-06-30")
+    assert record["status"] == "ok" and record["value"] == ["stalwart"]
+    assert record["metrics"]["revenue_tag"] == current
+    assert record["metrics"]["fiscal_years"] == [f"{year}-12-31" for year in range(2019, 2025)]
 
 
 def test_short_history_is_reported_as_missing(tmp_path):

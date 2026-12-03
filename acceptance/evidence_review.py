@@ -9,6 +9,7 @@ case must be caught and every control case supported.
 
 import argparse
 import json
+import shlex
 import sys
 from pathlib import Path
 
@@ -67,12 +68,13 @@ def main(argv=None):
         prepared = {**materials(cases, args.isolation), "review": str(args.review.resolve())}
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(prepared, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        quoted = args.output.resolve()
+        path, review = args.output.resolve(), args.review.resolve()
+        quoted, root = shlex.quote(str(path)), shlex.quote(str(ROOT))
         print(json.dumps({
-            "materials": str(quoted), "review": str(args.review.resolve()), "conclusions": len(cases["cases"]),
-            "brief": (f"你是证据复核员。只读取 {quoted}，用 `python3 -m pantheon codex-page {quoted} --page N` 读完全部页，"
-                      f"按 instructions 把 JSON 写到 {args.review.resolve()}，再用 `python3 -m pantheon review-validate "
-                      f"--materials {quoted}` 预检到 valid。不要打开其他文件。完成后只回报 status。"),
+            "materials": str(path), "review": str(review), "conclusions": len(cases["cases"]),
+            "brief": (f"你是证据复核员。只读取 {path}，在 {ROOT} 目录下用 `cd {root} && python3 -m pantheon codex-page "
+                      f"{quoted} --page N` 读完全部页，按 instructions 把 JSON 写到 {review}，再用 `python3 -m pantheon "
+                      f"review-validate --materials {quoted}` 预检到 valid。不要打开其他文件。完成后只回报 status。"),
         }, ensure_ascii=False, indent=2))
         return 0
     result = score(cases, read_json(args.materials), read_json(args.review))
