@@ -13,6 +13,7 @@ from .business_check import render_lines as business_lines
 from .claims import render_claim
 from .draft import DraftValidationError, evidence_ids
 from .evidence import TIER_LABELS, records, tier
+from .market import render_lines as market_report
 from .text_figures import render_figure
 
 
@@ -20,6 +21,9 @@ JUDGMENT_FIELDS = {"summary", "confidence", "thesis", "counterevidence", "falsif
 QUALITY_LABELS = {"ready": "已形成有据判断", "partial": "证据有限", "legacy": "旧版底稿"}
 MODE_LABELS = {"screen": "初筛", "moat": "护城河", "financial": "财务核查", "full": "完整研究"}
 SUBSTANTIVE_COLLECTIONS = ("facts", "calculations", "passages", "capital_checks", "segment_facts")
+# Collections a report can cite; quotes and yields are citable but never substantive support on their own.
+CITED_COLLECTIONS = (*SUBSTANTIVE_COLLECTIONS, "filings", "market")
+LINKED_HOSTS = {"www.sec.gov", "data.sec.gov", "sec.gov", "home.treasury.gov"}
 
 
 def _fields(value, fields, label, path):
@@ -78,7 +82,8 @@ def assess(draft, snapshot, mode, *, baseline_id=None, changed_ids=(), verified_
     passages = {row["id"] for row in snapshot.get("passages", ()) if row.get("text")}
     capital = {row["id"] for row in snapshot.get("capital_checks", ()) if not row.get("ambiguous")}
     substantive = quantitative | passages | capital
-    eligible = substantive | {row["id"] for row in snapshot.get("filings", ())}
+    market = {row["id"] for row in snapshot.get("market", ()) if not row.get("ambiguous")}
+    eligible = substantive | market | {row["id"] for row in snapshot.get("filings", ())}
     thesis = _references(judgment["thesis"], ("text",), eligible, substantive, "核心论点", "thesis")
     counter = _references(judgment["counterevidence"], ("text",), eligible, substantive, "最强反证", "counterevidence")
     change = _references(judgment["change"], ("prior", "impact"), eligible, substantive, "新披露的影响", "change")
@@ -140,7 +145,7 @@ def _citation(identifier, evidence):
     url = row.get("filing_source") or row.get("source")
     if url and not re.search(r"[\s<>]", url):
         parts = urlsplit(url)
-        if parts.scheme == "https" and parts.hostname in {"www.sec.gov", "data.sec.gov", "sec.gov"} and not parts.username:
+        if parts.scheme == "https" and parts.hostname in LINKED_HOSTS and not parts.username:
             return f"[{_text(label)}](<{url}>)"
     if identifier.startswith("R-") and row:
         return f"{_text(label)}（`{_text(identifier)}`）"
@@ -317,7 +322,7 @@ def render(document):
     master = masters.of_document(document)
     quality = document.get("quality") or {"status": "legacy", "issues": []}
     evidence = {
-        row["id"]: row for collection in (*SUBSTANTIVE_COLLECTIONS, "filings") for row in snapshot.get(collection, ())
+        row["id"]: row for collection in CITED_COLLECTIONS for row in snapshot.get(collection, ())
     }
 
     lines = [f"# {subject} 研究底稿", ""]
@@ -412,6 +417,8 @@ def render(document):
         _section(lines, "下一步证据", *(f"- {_text(gap)}" for gap in gaps))
     if quality["issues"]:
         _section(lines, "完成度依据", *(f"- {_text(issue)}" for issue in quality["issues"]))
+    if market_lines := market_report(snapshot, escape=_text):
+        _section(lines, "市场数据", *market_lines)
     if valuation_status := document.get("valuation_status"):
         valuation = document.get("valuation") or {}
         if price_assessment := valuation.get("price_assessment"):

@@ -126,6 +126,8 @@ python3 acceptance/evidence_review.py score work/review-cases.json work/review.j
 
 [`pantheon/research/evidence.py`](../pantheon/research/evidence.py) 的 `tier()` 为每条证据定级：一级为 SEC 申报和政府官方数据，包括程序据此算出的 `C-`、`R-` 条目和代理声明；二级为公司自行发布的材料，即 8-K 附件中的新闻稿和演示材料，这类 `T-` 段落带 `tier: 2`；三级为第三方来源，记录须带 `license`，否则拒绝使用。给模型的说明同时列出这些规则。
 
+市场数据放在证据包的 `market` 集合，只在带情景文件的研究中出现（[`pantheon/research/market.py`](../pantheon/research/market.py)）：`Y-` 是财政部 10 年期国债平价收益率，一级，由 [`pantheon/edgar/treasury.py`](../pantheon/edgar/treasury.py) 导入数据库第 9 版新增的 `treasury_yield` 表；`Q-` 是记录了数据授权的报价，三级。两类记录都带 `value`、`unit`、`method`、`status`、`code`、`reason`、`available_at` 和来源；超过七天的记录标 `stale` 并设 `ambiguous: true`，校验时不能被引用。它们可被引用，但不算实质证据：核心论点和反证仍须引用财务观察、复算数据或申报原文。离线测试用 [`tests/fixtures/treasury/`](../tests/fixtures/treasury/) 中截取的 2024 年真实年度文件。
+
 保存底稿时，[`pantheon/research/audit.py`](../pantheon/research/audit.py) 统计每条结论（论点、反证、发现、商业快筛、定量结论、原文数字和大师专属字段）所引证据的等级，写入底稿的 `evidence_audit`。核心论点只有二级证据支持时，完成度为证据有限。报告在每条结论后标出证据等级，并单列「证据分级」。`pantheon audit` 按大师汇总已保存底稿的完成度、一级证据占比、缺少一级证据的结论、经证据复核的底稿数和复核不支持的结论，可用于长期跟踪研究质量。
 
 ### 盲评对照

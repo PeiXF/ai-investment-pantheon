@@ -5,7 +5,7 @@
 <p align="center"><strong>Many perspectives. One evidence-driven investment process.</strong></p>
 <p align="center">An AI investment committee inspired by the published investment methods of Warren Buffett, Charlie Munger, and other great investors.<br>Grounded in SEC filings and reproducible financial analysis.</p>
 <p align="center">
-  <a href="CHANGELOG.md"><img alt="Version 2.2.0" src="https://img.shields.io/badge/Version-2.2.0-CFA15B"></a>
+  <a href="CHANGELOG.md"><img alt="Version 2.3.0" src="https://img.shields.io/badge/Version-2.3.0-CFA15B"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-142821"></a>
   <a href="#python-cli"><img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10%2B-CFA15B"></a>
   <a href="#codex-marketplace"><img alt="Codex" src="https://img.shields.io/badge/Codex-plugin-142821"></a>

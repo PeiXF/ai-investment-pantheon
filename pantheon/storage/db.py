@@ -4,6 +4,7 @@ from pathlib import Path
 
 from ..edgar.dimensions import DIMENSION_SCHEMA
 from ..edgar.filing_text import FILING_TEXT_SCHEMA
+from ..edgar.treasury import TREASURY_SCHEMA
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS company (
@@ -175,7 +176,7 @@ CREATE TABLE IF NOT EXISTS committee_member (
     PRIMARY KEY (committee_id, master)
 );
 """
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 
 @contextmanager
@@ -216,6 +217,9 @@ def database(path, *, read_only=False):
             connection.executescript(f"BEGIN IMMEDIATE; {MASTER_SCHEMA} PRAGMA user_version = 7; COMMIT;")
         if version < 8:
             connection.executescript(f"BEGIN IMMEDIATE; {COMMITTEE_SCHEMA} PRAGMA user_version = 8; COMMIT;")
+        if version < 9:
+            # Official Treasury yields shared by every company's research; stored once, read by cutoff.
+            connection.executescript(f"BEGIN IMMEDIATE; {TREASURY_SCHEMA} PRAGMA user_version = 9; COMMIT;")
         yield connection
     finally:
         connection.close()

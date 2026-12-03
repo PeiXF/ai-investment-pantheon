@@ -18,7 +18,7 @@ from .. import masters
 from ..masters import DEFAULT_MASTER
 from ..skills import PLUGIN_VERSION
 from ..storage import ledger
-from . import business_check, claims, report, text_figures
+from . import business_check, claims, market, report, text_figures
 from .audit import evidence_audit
 from .draft import CORE_FIELDS, DRAFT_VERSION, FIGURE_CHECKS, FINDING_KINDS, JUDGMENT_INSTRUCTIONS, OPTIONAL_FIELDS
 from .draft import DraftValidationError, RESEARCH_STATUSES, SEGMENT_CHECKS, draft_issue, evidence_ids, issues_at
@@ -337,6 +337,11 @@ def _shared_evidence(connection, skills, cik, as_of, mode, spec):
         valuation = plan(skills, spec, pool, resolve_basis, cutoff, cik=cik, tickers=tickers)
     if valuation:
         include_valuation_basis(evidence, valuation, filings)
+    if spec is not None:
+        # Prices and rates change daily, so they join the evidence only when a scenario file asks for valuation.
+        records, evidence["market_status"] = market.evidence(connection, valuation, cutoff)
+        if records:
+            evidence[market.COLLECTION] = records
     return cutoff, evidence, filings, snapshot_hash, capital_review, valuation
 
 
@@ -356,6 +361,8 @@ def _method_instructions(skills, profile, mode, evidence, valuation, capital_rev
         instructions += "\n" + SEGMENT_CHECKS
     if "proxy" in extras:
         instructions += "\n" + (PROXY_INSTRUCTIONS if "proxy" in profile.sources(mode) else SHARED_PROXY_NOTE)
+    if "market_status" in evidence:
+        instructions += "\n" + market.INSTRUCTIONS
     if valuation and valuation.get("price_assessment"):
         instructions += ("\n估值的 price_assessment 用于比较指定情景下的研究优先级。"
                          "根据报价时点、保守价值、压力底线和会改变排序的事实说明取舍。"

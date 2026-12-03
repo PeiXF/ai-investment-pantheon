@@ -176,6 +176,21 @@ pantheon codex-save --prepared prepared/320193-financial.json --draft draft.json
 - 两个情景都做折现率上调 0.5 个百分点的压力测试。永续终值另做增速下调及两项同时变动。用下行值与全部压力值中最低的每股价值计算安全边际，即 `(价值 − 报价) / 价值`。普通股权益落为非正时判为压力下价格优势消失。压力资料不全的候选留待补证。20% 和七天是本应用的研究规则。
 - 将同一情景文件传给 `screen` 模式的 `codex-prepare` 和 `codex-save`，再对同截止时点的筛查文件运行 `screen-review`。每家公司使用自己的情景和报价。`--promotions` 继续由操作者明确记录选择及对照理由。
 
+### 报价和国债收益率进证据包
+
+带 `--scenarios` 准备研究时，证据包多出 `market` 和 `market_status` 两项，说明报价和 10 年期国债收益率能否使用。不带情景文件的研究没有这两项，指纹不会随每日行情变化。
+
+- **报价（`Q-`，三级）。** 报价可以写在情景文件顶层的 `quote`，也可以只写在 `priority.quote`；两处都写时须是同一份报价。第三方行情须在 `license` 写明数据授权，例如数据商的条款名称和授权范围，报价才作为 `Q-` 证据进入证据包。没有 `license` 的报价只按原规则参与价格排序，`market_status.quote` 为 `unlicensed`。相距研究截止超过七个美东日历日的报价标为过期（`stale`），不能引用，涉及价格的结论写“价格未核实”。
+- **10 年期国债收益率（`Y-`，一级）。** 取美国财政部每日国债平价收益率曲线中研究截止前已公布的最近一个交易日，以美东当日日终为公布时点。`codex-prepare` 和 `committee-prepare` 发现本地没有七天内的数据时，会从 `home.treasury.gov` 下载截止年份的年度文件；`--cached-only` 或离线时照常研究，`market_status.treasury_10y` 写明 `missing` 或 `stale`。也可以先手动导入：
+
+```sh
+pantheon treasury-sync --as-of 2025-01-31
+pantheon treasury-sync --year 2024 --year 2025
+pantheon doctor --check-treasury
+```
+
+财政部文档中的 XML 数据源地址在接入时返回 404，程序改用利率页面提供下载的年度 XML 文件，内容格式相同。请求只带通用客户端名称，不带联系方式。
+
 ## 投资委员会
 
 在对话中研究一家公司或询问投资建议而没有点名大师时，`pantheon` 研究入口会召开投资委员会：全体支持该研究模式的大师用同一份证据各自独立写底稿，再由主席比较。点名一位大师时仍由该大师单独研究；点名几位时只请这几位组成委员会。命令行中 `codex-prepare` 的默认仍是巴菲特单人研究，委员会使用下面这组命令。

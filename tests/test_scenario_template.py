@@ -10,7 +10,7 @@ from pantheon.common import canonical
 from pantheon.edgar.facts import compact_fact, facts_at
 from pantheon.edgar.sec import SecFixture, cutoff_time, sync
 from pantheon.finance import scenario_template
-from pantheon.finance.price_priority import QUOTE_FIELDS
+from pantheon.finance.price_priority import OPTIONAL_QUOTE_FIELDS, QUOTE_FIELDS
 from pantheon.finance.valuation import plan
 from pantheon.research.workflow import resolve_basis
 from pantheon.skills import Skills
@@ -58,7 +58,8 @@ def test_template_prefills_resolvable_basis_and_leaves_assumptions_blank(connect
         assert item["assumptions"] == [] and calc["annual_cash_flows"] is None and calc["discount_rate"] is None
         assert calc["terminal"] == {"type": "perpetuity", "base_cash_flow": None, "growth_rate": None}
         assert calc["share_count"] == 25000000
-    assert set(template["quote_template"]) == QUOTE_FIELDS and template["quote_template"]["price"] is None
+    assert set(template["quote_template"]) == QUOTE_FIELDS | OPTIONAL_QUOTE_FIELDS
+    assert template["quote_template"]["price"] is None and template["quote_template"]["license"] is None
     assert template["quote_rules"]["max_quote_age_calendar_days"] == 7
 
 
@@ -79,6 +80,9 @@ def test_unfilled_template_names_every_missing_field(connection):
     message = scenario_template.missing_fields(partly)
     assert message == ["「基准情景」calc.discount_rate（折现率）",
                        "「priority」downside_scenario、quote.as_of、quote.price、quote.source"]
+    # The license is optional and never listed as a gap; a top-level quote is checked like the priority quote.
+    alone = {**filled(template), "quote": {**template["quote_template"], "price": "20"}}
+    assert scenario_template.missing_fields(alone) == ["「quote」quote.as_of、quote.source"]
 
 
 def test_filled_template_matches_the_handwritten_scenario(connection):
