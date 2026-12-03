@@ -31,11 +31,14 @@ PUBLIC_FILES = (
     *LICENSE_FILES,
     "pyproject.toml",
     "acceptance/blind_review.py",
+    "acceptance/evidence/evidence-review/mismatch-cases.json",
     "acceptance/evidence/research-quality/synthetic-pair.json",
+    "acceptance/evidence_review.py",
     "acceptance/real_fixtures.py",
     "acceptance/real-fixtures.json",
     "docs/codex-installation.md",
     "docs/development.md",
+    "docs/roadmap.md",
     "docs/usage.md",
     "examples/us-large-cap.csv",
     "scripts/build_codex_marketplace.py",
@@ -46,6 +49,7 @@ PUBLIC_FILES = (
     "tests/run_offline.py",
     "tests/fixtures/dcf-single.json",
     "tests/fixtures/scenarios.json",
+    "tests/fixtures/treasury/par-yield-curve-rates-2024.xml",
     "tests/fixtures/watchlist.csv",
 )
 PUBLIC_HIDDEN_DIRECTORIES = {".agents", ".github", ".claude-plugin", ".codex-plugin"}
