@@ -49,6 +49,7 @@ PUBLIC_FILES = (
     "tests/run_offline.py",
     "tests/fixtures/dcf-single.json",
     "tests/fixtures/scenarios.json",
+    "tests/fixtures/treasury/par-yield-curve-rates-2024.xml",
     "tests/fixtures/watchlist.csv",
 )
 PUBLIC_HIDDEN_DIRECTORIES = {".agents", ".github", ".claude-plugin", ".codex-plugin"}

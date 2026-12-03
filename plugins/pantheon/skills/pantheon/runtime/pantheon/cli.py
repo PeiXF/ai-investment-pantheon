@@ -12,6 +12,7 @@ from tempfile import NamedTemporaryFile
 from . import masters
 from .common import load_json, reject_constant
 from .edgar.facts import facts_at, filings_at
+from .edgar import treasury
 from .edgar.filing_text import fetch_filing_text
 from .edgar.sec import (
     ACCESSION, COMPANY_TICKERS_PATH, SecFixture, SecHTTP, SecRequestError, cik_number, cutoff_display,
@@ -157,6 +158,34 @@ def check_sec_connection(data_dir):
         else:
             checks[host] = {"status": "ok"}
     return checks
+
+
+def check_treasury_connection():
+    from datetime import date
+
+    try:
+        rows = treasury.parse(treasury.TreasuryHTTP(attempts=1).get_year(date.today().year))
+    except ValueError as error:
+        return {treasury.HOST: {"status": "failed", "category": getattr(error, "category", "response"),
+                                "message": str(error)}}
+    return {treasury.HOST: {"status": "ok", "latest": rows[-1]["date"] if rows else None}}
+
+
+def refresh_treasury(connection, args, spec):
+    """Fetch the yields a scenario file's cutoff needs, unless they are stored or the run stays offline.
+
+    A failure leaves the research going: the materials then say the 10-year yield is missing.
+    """
+    if spec is None or args.cached_only or treasury.is_current(connection, args.as_of):
+        return None
+    company = connection.execute("SELECT dataset FROM company WHERE cik = ?", (cik_number(args.cik),)).fetchone()
+    if not company or company["dataset"] != "sec":
+        return None
+    try:
+        return treasury.sync(connection, treasury.TreasuryHTTP(), treasury.needed_years(args.as_of))
+    except ValueError as error:
+        return {"status": "failed", "message": str(error),
+                "next": "联网后运行 pantheon treasury-sync --as-of " + shlex.quote(args.as_of)}
 
 
 def accession_number(value):
@@ -517,8 +546,10 @@ def write_committee(args, result, scenarios, sources):
     database_option = f"pantheon --db {shlex.quote(str(args.db))}"
     summary = {
         **{field: result[field] for field in ("status", "as_of", "mode", "members", "research_key", "baseline")},
+        **({"treasury": result["treasury"]} if "treasury" in result else {}),
         "prepared": str(run), "draft_version": first["draft_version"],
         "evidence_counts": {key: len(value) for key, value in evidence.items() if isinstance(value, list)},
+        **({"market_status": evidence["market_status"]} if "market_status" in evidence else {}),
         "independent_drafts": members,
         "chair": f"{database_option} committee-chair --prepared {shlex.quote(str(run))}",
         "save": f"{database_option} committee-save --prepared {shlex.quote(str(run))}",
@@ -534,6 +565,7 @@ def parser():
     sub = root.add_subparsers(dest="command", required=True)
     doctor = sub.add_parser("doctor", help="检查研究技能、SEC 联系配置和联网状态")
     doctor.add_argument("--check-sec", action="store_true", help="请求 SEC 官方域名以验证联网状态")
+    doctor.add_argument("--check-treasury", action="store_true", help="请求美国财政部域名以验证国债收益率能否下载")
     contact = sub.add_parser("sec-contact", help="Set your SEC contact email or continue with the default")
     choice = contact.add_mutually_exclusive_group()
     choice.add_argument("email", nargs="?", help="Email to use for SEC requests")
@@ -556,6 +588,11 @@ def parser():
     memos.add_argument("--master", choices=list(MASTERS), help="只列出该大师的底稿，默认列出全部")
     memos.add_argument("--limit", type=int, choices=range(1, 101), default=20, metavar="1–100")
     memo_options(memos)
+    rates = sub.add_parser("treasury-sync", help="导入美国财政部每日国债平价收益率，供估值和市场数据使用")
+    years = rates.add_mutually_exclusive_group(required=True)
+    years.add_argument("--year", type=int, action="append", help="导入指定年份，可重复")
+    years.add_argument("--as-of", help="导入研究截止时点需要的年份")
+    rates.add_argument("--fixture", type=Path, help="离线样本目录，文件名同财政部的年度文件")
     ingest = sub.add_parser("sync", help="增量导入 SEC 申报及财务观察")
     ingest.add_argument("cik")
     ingest.add_argument("--fixture", type=Path, help="离线样本目录")
@@ -734,6 +771,8 @@ def execute(args):
         result = {"skills": Skills(args.skills).check(), "sec_contact": contact}
         if args.check_sec:
             result["sec_connection"] = check_sec_connection(args.data_dir)
+        if args.check_treasury:
+            result["treasury_connection"] = check_treasury_connection()
         return result
     if args.command == "sec-contact":
         if args.email is not None:
@@ -771,6 +810,9 @@ def execute(args):
         if args.command == "resolve":
             rows = connection.execute("SELECT cik, name, tickers, fetched_at FROM company WHERE dataset = 'sec'")
             return resolve_cached_company(rows, args.query)
+        if args.command == "treasury-sync":
+            client = treasury.TreasuryFixture(args.fixture) if args.fixture else treasury.TreasuryHTTP()
+            return treasury.sync(connection, client, args.year or treasury.needed_years(args.as_of))
         if args.command == "sync":
             client = SecFixture(args.fixture) if args.fixture else sec_client(args.data_dir)
             return sync(connection, client, args.cik, archive_since=args.archive_since)
@@ -812,10 +854,13 @@ def execute(args):
             scenarios = args.scenarios.expanduser().resolve() if args.scenarios else None
             spec = load_json(scenarios, decimals=True) if scenarios else None
             sources = fetch_for_research(connection, args) if job is None or job["status"] != "succeeded" else None
+            rates = refresh_treasury(connection, args, spec)
             result = codex.prepare(connection, skills, args.cik, args.as_of, args.mode, spec=spec,
                                    revise=args.revise, accessions=args.filing, job_id=args.job, master=args.master)
             if sources is not None:
                 result = {**result, "filing_text": sources}
+            if rates is not None:
+                result = {**result, "treasury": rates}
             if args.output and result["status"] == "ready":
                 output = args.output.expanduser().resolve()
                 protected = {args.db.with_name(args.db.name + suffix) for suffix in ("", "-wal", "-shm", "-journal")}
@@ -834,10 +879,11 @@ def execute(args):
                 draft_option = "" if result.get("reusable_memo_id") else " --draft draft.json"
                 return {**{key: result[key] for key in ("status", "as_of", "master", "research_key", "baseline",
                                                         "skills", "draft_version")},
-                        **{key: result[key] for key in ("job_id", "reusable_memo_id") if key in result},
+                        **{key: result[key] for key in ("job_id", "reusable_memo_id", "treasury") if key in result},
                         "output": str(output), "pages": len(codex.pages(result)),
                         "evidence_counts": {key: len(value) for key, value in evidence.items()
                                             if isinstance(value, list)},
+                        **({"market_status": evidence["market_status"]} if "market_status" in evidence else {}),
                         "next": f"codex-page {quoted} --page 1",
                         "preflight": f"pantheon --db {shlex.quote(str(args.db))} "
                                      f"codex-validate --prepared {quoted}{draft_option}",
@@ -849,8 +895,11 @@ def execute(args):
             scenarios = args.scenarios.expanduser().resolve() if args.scenarios else None
             spec = load_json(scenarios, decimals=True) if scenarios else None
             sources = fetch_for_research(connection, args, extras=masters.panel_sources(members, args.mode))
+            rates = refresh_treasury(connection, args, spec)
             result = committee.prepare(connection, Skills(args.skills), args.cik, args.as_of, args.mode, members,
                                        spec=spec, revise=args.revise, accessions=args.filing)
+            if rates is not None:
+                result = {**result, "treasury": rates}
             if result["status"] == "ready":
                 return write_committee(args, result, scenarios, sources)
             chosen = "" if list(members) == list(committee.default_panel(args.mode)) else \
@@ -950,8 +999,9 @@ def main(argv=None):
         result = execute(args)
         if result is not None:
             print(result if isinstance(result, str) else json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
-        if args.command == "doctor" and args.check_sec:
-            return int(any(check["status"] == "failed" for check in result["sec_connection"].values()))
+        if args.command == "doctor" and (args.check_sec or args.check_treasury):
+            checks = {**result.get("sec_connection", {}), **result.get("treasury_connection", {})}
+            return int(any(check["status"] == "failed" for check in checks.values()))
         if args.command == "codex-validate" and result["status"] in {"invalid", "stale"}:
             return 1
         if args.command in ("committee-validate", "committee-chair") and result["status"] not in {"valid", "ready"}:

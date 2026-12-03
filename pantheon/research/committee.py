@@ -20,7 +20,7 @@ from .audit import conclusions
 from .claims import validate_qualitative_text
 from .codex import MAX_DRAFT_BYTES, StaleResearchError
 from .draft import DraftValidationError, RESEARCH_STATUSES, draft_issue, evidence_ids, issues_at
-from .report import MODE_LABELS, QUALITY_LABELS, SUBSTANTIVE_COLLECTIONS, _cited, _section, _text, committee_commands
+from .report import CITED_COLLECTIONS, MODE_LABELS, QUALITY_LABELS, _cited, _section, _text, committee_commands
 from .workflow import build_panel, memo_document, research_payload
 
 MIN_MEMBERS = 2
@@ -244,7 +244,7 @@ def chair_key(state, drafts, reviews=None):
 def _chair_research(state, documents):
     rows = comparison(documents)
     evidence = next(iter(documents.values()))["evidence"]
-    index = {row["id"]: row for collection in (*SUBSTANTIVE_COLLECTIONS, "filings") for row in evidence.get(collection, ())}
+    index = {row["id"]: row for collection in CITED_COLLECTIONS for row in evidence.get(collection, ())}
     used = set().union(*(cited(document) for document in documents.values()))
     research = {
         "company": evidence.get("company"), "cutoff_utc": state.cutoff, "mode": state.mode,
@@ -508,7 +508,7 @@ def _review_cell(summary):
 
 def render(document, memos):
     """Render the committee: the members' comparable fields side by side, then the chair's summary."""
-    evidence = {row["id"]: row for memo in memos.values() for collection in (*SUBSTANTIVE_COLLECTIONS, "filings")
+    evidence = {row["id"]: row for memo in memos.values() for collection in CITED_COLLECTIONS
                 for row in memo.get("evidence", {}).get(collection, ())}
 
     def cite(text, citations):

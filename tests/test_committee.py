@@ -223,7 +223,7 @@ def test_databases_from_before_committees_gain_the_committee_tables(tmp_path, pr
         with database(path, read_only=True):
             pass
     with database(path) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 8
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 9
         tables = {row["name"] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         assert {"committee", "committee_member"} <= tables
         assert committee.prepare(connection, Skills(), CIK, AS_OF, "full", None)["status"] == "ready"

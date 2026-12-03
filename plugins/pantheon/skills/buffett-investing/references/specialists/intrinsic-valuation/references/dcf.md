@@ -2,6 +2,7 @@
 
 巴菲特对内在价值的公开定义见《An Owner's Manual》的 *Intrinsic Value*，安全边际与价格的讨论见 1992 年信的 *Common Stock Investments*。以下情景、计算口径和验收步骤是本项目研究方法。 [An Owner's Manual](https://www.berkshirehathaway.com/owners.html) · [伯克希尔 1992 年股东信](https://www.berkshirehathaway.com/letters/1992.html)
 
+0. **写明折现率出处。** 无风险利率取研究截止时点已公布的最近一个交易日的 10 年期美国国债平价收益率（`Y-` 条目，数据来自美国财政部，百分比除以 100 后使用）。风险溢价在情景的 `discount_rate_basis` 写成 `{"equity_risk_premium": 0.05, "source": "出处"}`，出处写明数据集或文献及其日期。程序核对 `discount_rate` 恰为两者之和；FCFF 用加权平均资本成本时，把债务成本和权重带来的差额并入风险溢价并在出处中说明。 [财政部每日国债收益率](https://home.treasury.gov/treasury-daily-interest-rate-xml-feed)
 1. **选择并保持现金口径。** 企业自由现金流（FCFF）以税后经营收益为起点，计入可加回的非现金项、全部必要再投资和营运资金变化，以加权平均资本成本（WACC）折现。普通股自由现金流（FCFE）反映与普通股归属一致的税、融资成本、偿债及净举债，用权益资本成本折现。按估值币种保持名义或实际口径一致。说明折现率的依据和适用范围。 [FCFF 方法](https://pages.stern.nyu.edu/~adamodar/New_Home_Page/lectures/fcff.html) · [FCFE 方法](https://pages.stern.nyu.edu/~adamodar/New_Home_Page/lectures/fcfe.html)
 2. **建立可解释的现金路径。** 从财务交付确认正常化起点，逐年解释收入、盈利能力、税与现金转化，以及维护和新增资本支出和营运资金。用可核实的竞争证据约束超额回报的持续期、利润率收敛与维持投入。证据只支持方向时，保留定性限制或明确条件，避免将现有优势直接换成默认年数或百分点。将增长和支持它的投入一起建模，并核对维护成本及风险是否已进入现金路径。经营情景应反映有依据的经营或风险差异。金融企业及特殊资产需要适配方法。
 3. **核对终值。** 默认计算时点为年末。持续经营的稳态终值在第 N 年末为 `第 N+1 年稳态现金 ÷ (折现率 − 长期增长率)`，然后折现到估值日。长期增长率须低于折现率。稳态现金应反映可持续利润、资本强度和长期再投资。有限期限业务可在最后一年加入明确的净处置或清算现金。报告预测期现金现值和终值现值。若终值主导结果或两种利率接近，收窄结论，展示对相关假设的依赖。 [终值方法](https://pages.stern.nyu.edu/adamodar/New_Home_Page/littlebook/terminalvalue.htm)

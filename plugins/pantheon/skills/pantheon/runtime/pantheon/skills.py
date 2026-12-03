@@ -4,21 +4,22 @@ import re
 from pathlib import Path
 
 from .common import load_json
-from .masters import DEFAULT_MASTER, FINANCE, MASTERS, MOAT, SPECIALISTS, VALUATION
+from .masters import DEFAULT_MASTER, EXPECTATIONS, FINANCE, MASTERS, MOAT, SPECIALISTS, VALUATION
 from .masters import get as master_by_key
 
-PLUGIN_VERSION = "2.2.0"
+PLUGIN_VERSION = "2.4.0"
 # The reviewer that checks each conclusion against the evidence it cites. Only the research entry runs it, between
 # a memo passing its preflight and the memo being saved or compared by the committee chair.
 REVIEW = "evidence-review"
 REVIEWERS = (REVIEW,)
 # Method versions of every master's skill, then of the specialist skills that all masters share, then the reviewers.
 VERSIONS = {
-    "buffett-investing": "0.4.3",
+    "buffett-investing": "0.4.4",
     "munger-investing": "0.1.1",
     "business-moat": "0.2",
     "financial-forensics": "0.2",
-    "intrinsic-valuation": "0.2.1",
+    "intrinsic-valuation": "0.3",
+    "market-expectations": "0.1",
     REVIEW: "0.1",
 }
 CORE = MASTERS[DEFAULT_MASTER].skill
@@ -33,7 +34,8 @@ SKILL_ROOT_VARIABLES = ("PANTHEON_SKILL_ROOT", "PONDUX_SKILL_ROOT", "BUFFETT_SKI
 PLUGIN_NAMES = ("pantheon", "pondux", "ai-buffett")
 # Resources the default master loads in each research mode. Every master declares its own in masters.py.
 MODES = MASTERS[DEFAULT_MASTER].modes
-VALUE_RESOURCES = ["references/dcf.md", "assets/valuation-memo.md"]
+VALUE_RESOURCES = ["references/dcf.md", "references/method-by-class.md", "assets/valuation-memo.md"]
+EXPECTATION_RESOURCES = ["references/reverse-dcf.md", "assets/expectations-handoff.md"]
 DCF_SCRIPT = "scripts/calculate_dcf.py"
 ENTRY_FILES = ("SKILL.md", "WORKFLOW.md")
 LINK = re.compile(r"\]\(([^\s)#]+)(?:#[^)]*)?\)")
@@ -90,10 +92,12 @@ class Skills:
             **{f"{skill}/{item}": self.path(skill, item).read_text(encoding="utf-8") for item in resources},
         }
 
-    def for_research(self, mode, *, valuation=False, master=DEFAULT_MASTER):
+    def for_research(self, mode, *, valuation=False, master=DEFAULT_MASTER, expectations=False):
         selected = dict(master_by_key(master).plan(mode))
         if valuation:
             selected[VALUATION] = VALUE_RESOURCES
+        if expectations:
+            selected[EXPECTATIONS] = EXPECTATION_RESOURCES
         return {name: body for skill, resources in selected.items()
                 for name, body in self.bundle(skill, resources).items()}
 

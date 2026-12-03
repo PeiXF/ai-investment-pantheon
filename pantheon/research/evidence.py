@@ -1,6 +1,7 @@
 """Index the evidence saved with a Codex research memo."""
 
-EVIDENCE_COLLECTIONS = ("passages", "facts", "filings", "calculations", "capital_checks", "segment_facts")
+EVIDENCE_COLLECTIONS = ("passages", "facts", "filings", "calculations", "capital_checks", "segment_facts", "market",
+                        "classification", "expectations")
 TIER_LABELS = {1: "一级", 2: "二级", 3: "三级"}
 # Passage labels of material the company publishes itself, kept for memos saved before passages carried a tier.
 COMPANY_MATERIAL_LABELS = {"业绩附件", "申报附件"}
@@ -9,9 +10,9 @@ COMPANY_MATERIAL_LABELS = {"业绩附件", "申报附件"}
 def tier(record):
     """Evidence tier of a record.
 
-    1: SEC filings and official government data, including figures the program computes from them.
+    1: SEC filings and official government data such as Treasury yields (Y-), including figures computed from them.
     2: material the company publishes itself, such as press releases and presentations attached to an 8-K.
-    3: third-party sources, which must record the data license that permits their use.
+    3: third-party sources such as market quotes (Q-), which must record the data license that permits their use.
     """
     declared = record.get("tier")
     if declared == 3:

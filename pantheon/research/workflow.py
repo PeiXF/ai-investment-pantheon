@@ -11,14 +11,14 @@ from ..edgar.facts import CAPEX_FORMULAS, CFO, compact_fact, context_key, facts_
 from ..edgar import dimensions
 from ..edgar.filing_text import DIMENSION_MODES, cached_excerpts
 from ..edgar.sec import EARNINGS_FORMS, PERIODIC_FORMS, cik_number, cutoff_time, is_earnings_announcement
-from ..finance import owner_earnings
+from ..finance import classification, expectations, owner_earnings
 from ..finance.capital_review import build as build_capital_review
-from ..finance.valuation import plan
+from ..finance.valuation import attach_risk_free, plan, valuation_gaps
 from .. import masters
 from ..masters import DEFAULT_MASTER
 from ..skills import PLUGIN_VERSION
 from ..storage import ledger
-from . import business_check, claims, report, text_figures
+from . import business_check, claims, market, report, text_figures
 from .audit import evidence_audit
 from .draft import CORE_FIELDS, DRAFT_VERSION, FIGURE_CHECKS, FINDING_KINDS, JUDGMENT_INSTRUCTIONS, OPTIONAL_FIELDS
 from .draft import DraftValidationError, RESEARCH_STATUSES, SEGMENT_CHECKS, draft_issue, evidence_ids, issues_at
@@ -65,6 +65,15 @@ evidence.capital_checks 为程序复算的历史资本核查。定性推断或�
 # A committee shares one evidence package, so a member can see evidence that another member asked for.
 SHARED_PROXY_NOTE = """
 evidence.passages 中 form 为 DEF 14A 的段落来自最近一份最终代理声明，是委员会为其他委员采集的共用证据。按本方法的需要决定是否引用，不必因此改变研究重点。
+"""
+CLASSIFICATION_INSTRUCTIONS = """
+evidence.classification 的 K- 条目是程序按林奇六类给出的公司类别，可属多类，basis 写明每类的依据，thresholds 写明所用阈值。类别只决定适用的估值方法和研究重点，不是对企业好坏的判断；status 为 missing 时写明类别无法判断。资产型需要已核实报价，账面净资产只是资产价值的近似。
+"""
+DISCOUNT_INSTRUCTIONS = """
+估值情景的 discount_rate_basis 说明折现率出处：sourced 表示折现率等于研究截止时点的 10 年期国债收益率（Y-）加情景文件写明来源的风险溢价；unsourced 和 risk_free_unavailable 表示出处缺失或无法核对，估值结论要写明这一限制。按 K- 类别选方法：稳定增长和快速增长型用 DCF，缓慢增长型另看零增长下的价值，困境反转型只给写明前提的情景价值，周期型和资产型的专门方法尚未接入。
+"""
+EXPECTATIONS_INSTRUCTIONS = """
+evidence.expectations 的 X- 条目是程序复算的反向 DCF：value 是价格隐含的预测期年增速，historical_growth 是 K- 给出的历史复合增长，implied_years_at_historical_growth 是历史增速须延续的年数，implied_return_at_historical_growth 是历史增速延续时价格隐含的年回报，hurdle_rate 是情景折现率，sensitivity 是不同折现率和终值增速下的隐含增速。status 为 price_unverified 时价格结论写“价格未核实”。只把隐含预期与历史增长比较，判断预期偏高、合理、偏低或无法判断，并写明依据；不据此给内在价值。
 """
 COMMITTEE_INSTRUCTIONS = """
 你是投资委员会的一位委员，按本大师的方法独立撰写底稿。其他委员读同一份证据、各自成稿，最后由主席并列比较各份底稿的 status、judgment.confidence、judgment.summary、judgment.counterevidence 和 judgment.falsification，这几项要写清楚。按本方法得出自己的判断，不揣测或迎合其他委员的结论，也不打开其他委员的材料或底稿。
@@ -337,12 +346,26 @@ def _shared_evidence(connection, skills, cik, as_of, mode, spec):
         valuation = plan(skills, spec, pool, resolve_basis, cutoff, cik=cik, tickers=tickers)
     if valuation:
         include_valuation_basis(evidence, valuation, filings)
+    if spec is not None:
+        # Prices and rates change daily, so they join the evidence only when a scenario file asks for valuation.
+        records, evidence["market_status"] = market.evidence(connection, valuation, cutoff)
+        if records:
+            evidence[market.COLLECTION] = records
+    quote = market.verified_quote(evidence)
+    evidence["classification"] = [classification.classify(connection, cik, cutoff, quote=quote)]
+    if valuation:
+        rate = market.usable_rate(evidence)
+        attach_risk_free(valuation, rate)
+        if outlook := valuation.get("expectations_spec"):
+            evidence["expectations"] = [expectations.build(outlook, valuation, quote, rate,
+                                                           evidence["classification"][0])]
     return cutoff, evidence, filings, snapshot_hash, capital_review, valuation
 
 
 def _method_instructions(skills, profile, mode, evidence, valuation, capital_review, extras, *, committee=False):
     """One master's methods and research instructions over the evidence it reads."""
-    methods = skills.for_research(mode, valuation=valuation is not None, master=profile.key)
+    methods = skills.for_research(mode, valuation=valuation is not None, master=profile.key,
+                                  expectations=any(row["status"] == "ok" for row in evidence.get("expectations", ())))
     instructions = INSTRUCTIONS + "\n" + "\n".join(f"## {path}\n{body}" for path, body in methods.items())
     if any(is_earnings_announcement(row) for row in evidence["filings"]):
         instructions += "\n只有读到正文摘录才能分析 8-K 内容。业绩附件是公司公告口径，正式财务数值的可复算主张来自标准事实。"
@@ -356,6 +379,13 @@ def _method_instructions(skills, profile, mode, evidence, valuation, capital_rev
         instructions += "\n" + SEGMENT_CHECKS
     if "proxy" in extras:
         instructions += "\n" + (PROXY_INSTRUCTIONS if "proxy" in profile.sources(mode) else SHARED_PROXY_NOTE)
+    instructions += "\n" + CLASSIFICATION_INSTRUCTIONS
+    if "market_status" in evidence:
+        instructions += "\n" + market.INSTRUCTIONS
+    if evidence.get("expectations"):
+        instructions += "\n" + EXPECTATIONS_INSTRUCTIONS
+    if valuation:
+        instructions += "\n" + DISCOUNT_INSTRUCTIONS
     if valuation and valuation.get("price_assessment"):
         instructions += ("\n估值的 price_assessment 用于比较指定情景下的研究优先级。"
                          "根据报价时点、保守价值、压力底线和会改变排序的事实说明取舍。"
@@ -471,6 +501,7 @@ def memo_document(task, latest, changes, draft):
     for section in master.sections:
         if (result := sections[section.name]) is not None:
             gaps.extend(section.gaps(result))
+    gaps.extend(valuation_gaps(task.valuation, next(iter(task.evidence.get("classification", ())), None)))
     document.update(business_check_quality=business, **sections,
                     quality={"status": "partial" if gaps else "ready", "issues": gaps})
     return {**document, "research_status": report.effective_status(document)}
