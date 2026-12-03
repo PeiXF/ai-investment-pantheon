@@ -7,7 +7,7 @@ from .common import load_json
 from .masters import DEFAULT_MASTER, EXPECTATIONS, FINANCE, MASTERS, MOAT, SPECIALISTS, VALUATION
 from .masters import get as master_by_key
 
-PLUGIN_VERSION = "2.4.0"
+PLUGIN_VERSION = "2.4.1"
 # The reviewer that checks each conclusion against the evidence it cites. Only the research entry runs it, between
 # a memo passing its preflight and the memo being saved or compared by the committee chair.
 REVIEW = "evidence-review"

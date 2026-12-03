@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ai-investment-pantheon"
-version = "2.4.0"
+version = "2.4.1"
 description = "Evidence-based research on US non-financial companies, guided by investment masters"
 readme = "README.md"
 requires-python = ">=3.10"
