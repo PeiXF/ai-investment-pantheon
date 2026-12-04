@@ -103,7 +103,9 @@ def test_members_share_one_evidence_package(tmp_path, proxy_fixture):
 
 
 def test_panel_defaults_to_every_master_and_keeps_registry_order():
-    assert committee.panel(None, "full") == PANEL == committee.default_panel("full")
+    # Marks is a candidate in the modes he supports; without a verified quote committee.prepare leaves him out.
+    assert committee.panel(None, "full") == (*PANEL, "marks") == committee.default_panel("full")
+    assert committee.panel(None, "moat") == PANEL and committee.conditional(committee.panel(None, "full")) == ("marks",)
     assert committee.panel(["munger", "buffett"], "screen") == PANEL
     for keys, message in ((["buffett"], "至少需要两位"), (["buffett", "buffett"], "不能重复"),
                           (["buffett", "nobody"], "未知大师")):
@@ -129,6 +131,9 @@ def test_committee_cli_from_independent_drafts_to_the_chair(tmp_path, proxy_fixt
         "--fixture", proxy_fixture)
     ready = run(capsys, *data, "committee-prepare", CIK, "--as-of", AS_OF, "--cached-only")
     assert ready["status"] == "ready" and ready["members"] == list(PANEL) and ready["baseline"] is None
+    # Without a scenario file there is no verified quote, so the default committee leaves Marks out and says why.
+    assert [item["master"] for item in ready["excluded"]] == ["marks"]
+    assert json.loads((Path(ready["prepared"]) / "committee.json").read_text(encoding="utf-8"))["members"] == list(PANEL)
     prepared = Path(ready["prepared"])
     assert prepared.parent == tmp_path / "data/prepared" / f"{CIK}-committee-full"
     assert prepared.name == f"run-{ready['research_key'][:12]}"

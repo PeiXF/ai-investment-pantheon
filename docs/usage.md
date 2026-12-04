@@ -90,7 +90,7 @@ pantheon codex-page prepared/320193-financial.json --page 1
 pantheon show 320193 --as-of 2025-01-31 --mode financial --format markdown
 ```
 
-- 命令行的单人研究默认由巴菲特主导；在对话中没有点名大师时会召开投资委员会，见[投资委员会](#投资委员会)。`pantheon masters` 列出已登记的大师、对应 Skill 和支持的模式。要换一位大师，在 `codex-prepare`、`codex-validate`、`codex-save` 和 `show` 中加 `--master <键名>`，例如用 `--master munger` 按芒格的方法研究，底稿另需反向检验和激励检验两个字段，`financial` 和 `full` 模式还会采集并引用最近一份代理声明（DEF 14A）中关于薪酬考核与关联交易的段落，可先用 `filing-text --master munger` 预取；用 `--output` 写出的材料会记住大师，`--prepared` 续写时无需再指定。每位大师的底稿各自成链，同一公司不同大师的研究互不作为基线。`memos` 列出每份底稿所属的大师，`watch`、`screen-review` 和 `monitor` 也可用 `--master` 对照或登记该大师的研究。
+- 命令行的单人研究默认由巴菲特主导；在对话中没有点名大师时会召开投资委员会，见[投资委员会](#投资委员会)。`pantheon masters` 列出已登记的大师、对应 Skill 和支持的模式。要换一位大师，在 `codex-prepare`、`codex-validate`、`codex-save` 和 `show` 中加 `--master <键名>`，例如用 `--master munger` 按芒格的方法研究，底稿另需反向检验和激励检验两个字段，`financial` 和 `full` 模式还会采集并引用最近一份代理声明（DEF 14A）中关于薪酬考核与关联交易的段落，可先用 `filing-text --master munger` 预取；用 `--master marks` 按马克斯的方法研究，底稿另需价格已反映的预期、上下行不对称和周期位置三个字段，材料另有公司自身的周期位置（`P-`），没有已核实报价时价格判断写价格未核实，研究状态不超过等待；用 `--output` 写出的材料会记住大师，`--prepared` 续写时无需再指定。每位大师的底稿各自成链，同一公司不同大师的研究互不作为基线。`memos` 列出每份底稿所属的大师，`watch`、`screen-review` 和 `monitor` 也可用 `--master` 对照或登记该大师的研究。
 - `screen` 侧重业务和近期结果，`moat` 侧重竞争与客户，`financial` 侧重现金流、义务和资本配置，`full` 综合覆盖。各模式按优先级最多装入 16、24、24、36 段，材料上限为 300 kB。配置 SEC 联系信息后，准备时可补取已入库申报正文。用 `--cached-only` 仅用已有缓存，用 `--filing <申报号>` 优先读取指定的已入库申报，用 `filing-text --refresh` 更新正文缓存。
 - 选档按经济期间区分年报和更新的季报。同一期间的年报修订若明确只补 Part III，业务证据以原始 10-K 为主。实质性修订或范围不明的修订保留为候选证据。截止时点之后才披露的申报不会进入研究。
 - 底稿保存证据快照、此前底稿编号、财务变更、方法指纹、估值假设和 DCF 结果。准备时返回 `unchanged` 即可回读已有底稿。需要在同一证据上修订判断时，准备和保存均使用 `--revise`，并沿用相同的 `--filing`、情景文件和数据路径。
@@ -196,6 +196,7 @@ pantheon doctor --check-treasury
 - **折现率出处。** 情景文件的每个情景可写 `discount_rate_basis`：`{"equity_risk_premium": "0.0614", "source": "风险溢价的来源"}`。准备材料时程序取研究截止时点的 10 年期国债收益率（`Y-`），核对 `discount_rate` 是否等于收益率加风险溢价，不等时直接报错并写出应有的数值。不写 `discount_rate_basis`，或本地没有可用的国债收益率时，估值照常复算，底稿完成度降为“证据有限”，并写明是哪个情景的折现率缺出处。程序不代填风险溢价。
 - **价格隐含的预期（`X-`）。** 情景文件顶层可加 `expectations`：`{"scenario": "情景名", "base_cash_flow": "90000000", "rationale": "基期现金取自哪里"}`。所选情景须有永续终值和股数，FCFF 情景还须有 `equity_adjustments`。有已核实报价时，程序沿用 DCF 脚本的年末时点反向求解价格隐含的预测期增速、历史增速须延续的年数和按历史增速的隐含回报，并给出折现率 ±1 个百分点、终值增速 ±0.5 个百分点的敏感性；材料随之加载 `market-expectations` 专业 Skill。报价未核实时只记录 `price_unverified`，不加载该 Skill。
 - **公司类别（`K-`）。** 每次研究都按林奇六类给公司归类：用连续财年的净利润复合增长（首末年利润不全为正时用收入）分缓慢增长、稳定增长、快速增长，用营业利润率（未申报营业利润时用税前利润率）波幅和收入最大降幅判断周期型，用近两年亏损后转盈判断困境反转，有已核实报价时用账面净资产与市值之比判断资产型。收入取最近一段连续财年所用的收入科目，公司换过科目时不会只读到旧科目。结果写明所用门槛和书中区间，只用于选择估值方法。周期型和资产型公司的 DCF 只作指定情景参考，底稿完成度为“证据有限”，直到对应方法接入。
+- **周期位置（`P-`）。** 需要它的大师（目前是马克斯）的材料另有两条记录：最近一个财年的营业利润率（未申报营业利润时用税前利润率），以及同一利润除以期初期末平均总资产，各自在公司自身最多十个连续财年区间中的位置。`range_position` 为 0 表示历史最低、1 表示历史最高，按区间三等分给出高位、中位、低位，历史数值没有波动时为无波动；连续财年不足五年或最近财年缺数据时为 missing。只比较公司自身历史，行业所处位置尚无同行数据。
 
 ## 投资委员会
 
@@ -214,7 +215,7 @@ pantheon committee-save --prepared <prepared>
 pantheon committee-show 320193 --as-of 2025-01-31 --mode full --format markdown
 ```
 
-- `committee-prepare` 默认把材料写到 `<数据目录>/prepared/<CIK>-committee-<模式>/run-<research_key 前缀>/`，返回值中的 `prepared` 就是这个目录。目录里有委员会清单 `committee.json` 和每位委员一份材料 `<键名>.json`；委员把底稿写到 `drafts/<键名>.json`，主席写到 `drafts/chair.json`。`independent_drafts` 列出每位委员的材料、页数、底稿路径和可直接交给子 agent 的 `brief`。`--members buffett,munger` 指定委员，至少两位；`--revise`、`--filing`、`--scenarios`、`--cached-only` 与 `codex-prepare` 相同。证据和上次委员会都没有变化时返回 `unchanged`。
+- `committee-prepare` 默认把材料写到 `<数据目录>/prepared/<CIK>-committee-<模式>/run-<research_key 前缀>/`，返回值中的 `prepared` 就是这个目录。目录里有委员会清单 `committee.json` 和每位委员一份材料 `<键名>.json`；委员把底稿写到 `drafts/<键名>.json`，主席写到 `drafts/chair.json`。`independent_drafts` 列出每位委员的材料、页数、底稿路径和可直接交给子 agent 的 `brief`。`--members buffett,munger` 指定委员，至少两位；不写 `--members` 时，有入会条件的大师只在条件满足时加入，例如马克斯需要已核实报价（情景文件顶层的 `quote`，记录数据授权，且早于研究截止不超过 7 天），结果的 `excluded` 写明谁未入会、缺什么和怎样补齐，用 `--members` 点名时照常加入；`--revise`、`--filing`、`--scenarios`、`--cached-only` 与 `codex-prepare` 相同。证据和上次委员会都没有变化时返回 `unchanged`。
 - 所有委员读同一份证据：任一委员需要的额外证据（例如芒格在 `financial`、`full` 模式采集的代理声明）对全体委员可见，各委员仍按自己的方法和专属字段撰写，校验规则与单人底稿相同。委员材料只能用 `committee-validate` 预检，不能用 `codex-save` 单独保存。
 - Claude Code 可为每位委员开一个子 agent 并行撰写，委员之间看不到彼此的底稿。Codex 在同一对话中依次撰写，独立性靠流程约束：按顺序逐位撰写，每位预检通过后再写下一位，不回看也不改动已通过的底稿。
 - 每位委员通过预检后逐位做证据复核：`review-prepare --member <键名>` 写出 `review-<键名>.json`，复核结果写到 `reviews/<键名>.json`，规则与单人底稿相同。`committee-validate --member`、`committee-chair` 和 `committee-save` 自动读取复核结果；复核结果与委员底稿不符时该委员预检不通过。Claude Code 为每份底稿另开一个子 agent 复核，Codex 在同一对话里复核。

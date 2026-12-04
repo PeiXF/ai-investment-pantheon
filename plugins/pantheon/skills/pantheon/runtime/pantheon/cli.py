@@ -547,6 +547,7 @@ def write_committee(args, result, scenarios, sources):
     summary = {
         **{field: result[field] for field in ("status", "as_of", "mode", "members", "research_key", "baseline")},
         **({"treasury": result["treasury"]} if "treasury" in result else {}),
+        **({"excluded": result["excluded"]} if "excluded" in result else {}),
         "prepared": str(run), "draft_version": first["draft_version"],
         "evidence_counts": {key: len(value) for key, value in evidence.items() if isinstance(value, list)},
         **({"market_status": evidence["market_status"]} if "market_status" in evidence else {}),
@@ -896,14 +897,16 @@ def execute(args):
             spec = load_json(scenarios, decimals=True) if scenarios else None
             sources = fetch_for_research(connection, args, extras=masters.panel_sources(members, args.mode))
             rates = refresh_treasury(connection, args, spec)
-            result = committee.prepare(connection, Skills(args.skills), args.cik, args.as_of, args.mode, members,
+            # The default panel (no --members) leaves out masters whose required evidence is missing.
+            result = committee.prepare(connection, Skills(args.skills), args.cik, args.as_of, args.mode, args.members,
                                        spec=spec, revise=args.revise, accessions=args.filing)
             if rates is not None:
                 result = {**result, "treasury": rates}
             if result["status"] == "ready":
                 return write_committee(args, result, scenarios, sources)
-            chosen = "" if list(members) == list(committee.default_panel(args.mode)) else \
-                f" --members {','.join(members)}"
+            joined = result["members"]
+            chosen = "" if list(joined) == list(committee.default_panel(args.mode)) else \
+                f" --members {','.join(joined)}"
             result["show"] = (f"pantheon committee-show {cik_number(args.cik)} --as-of {args.as_of} "
                               f"--mode {args.mode}{chosen} --format markdown")
             return {**result, "filing_text": sources} if sources is not None else result

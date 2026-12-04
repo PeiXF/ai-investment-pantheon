@@ -5,6 +5,9 @@ without seeing the others, and every draft is checked exactly like a single mast
 comparable fields (research status, confidence, conclusion, strongest counterevidence and what would change the
 view) and counts the votes. The chair explains the consensus and the disagreements, citing only evidence the members
 cited, and does not issue a verdict of its own. The member memos and the committee are saved in one transaction.
+
+The default committee holds every master who supports the research mode, except a master whose required evidence
+(Master.requires) is missing; the result names who was left out and why. Masters the user names always join.
 """
 
 import json
@@ -15,13 +18,13 @@ from ..common import canonical, digest
 from ..edgar.sec import cik_number, cutoff_argument, cutoff_display, cutoff_time
 from ..skills import PLUGIN_VERSION
 from ..storage import ledger
-from . import review as evidence_review
+from . import conditions, review as evidence_review
 from .audit import conclusions
 from .claims import validate_qualitative_text
 from .codex import MAX_DRAFT_BYTES, StaleResearchError
 from .draft import DraftValidationError, RESEARCH_STATUSES, draft_issue, evidence_ids, issues_at
 from .report import CITED_COLLECTIONS, MODE_LABELS, QUALITY_LABELS, _cited, _section, _text, committee_commands
-from .workflow import build_panel, memo_document, research_payload
+from .workflow import build_panel, memo_document, research_payload, unmet
 
 MIN_MEMBERS = 2
 MAX_POINTS = 5
@@ -71,6 +74,25 @@ def default_panel(mode):
     return tuple(key for key, master in masters.MASTERS.items() if mode in master.modes)
 
 
+def conditional(members):
+    """Members of a default committee who join only when the evidence meets what they require."""
+    return tuple(key for key in members if masters.get(key).requires)
+
+
+def excluded(candidates, members, evidence):
+    """Who a default committee left out, what evidence each lacked and how to bring them in."""
+    left_out = []
+    for key in candidates:
+        if key in members:
+            continue
+        master = masters.get(key)
+        missing = unmet(master, evidence)
+        left_out.append({"master": key, "name": master.name, "missing": missing,
+                         "reason": f"{master.name}未入会：{conditions.explain(missing)}。补齐后重新准备；"
+                                   f"或用 --members 点名，涉及价格的结论写价格未核实。"})
+    return left_out
+
+
 @dataclass(frozen=True)
 class State:
     """The committee rebuilt from the database: one research input per member over the shared evidence."""
@@ -86,8 +108,12 @@ class State:
     key: str
 
 
-def _state(connection, skills, cik, as_of, mode, members, *, spec=None, accessions=()):
-    tasks = build_panel(connection, skills, cik, as_of, mode, members, spec=spec, accessions=accessions)
+def _state(connection, skills, cik, as_of, mode, members, *, spec=None, accessions=(), optional=()):
+    tasks = build_panel(connection, skills, cik, as_of, mode, members, spec=spec, accessions=accessions,
+                        optional=optional)
+    members = tuple(tasks)
+    if len(members) < MIN_MEMBERS:
+        raise ValueError("满足入会条件的大师不足两位，请用 --members 点名委员")
     cutoff = tasks[members[0]].cutoff
     fingerprint = digest({key: task.fingerprint for key, task in tasks.items()})
     baseline = ledger.latest_committee(connection, cik, mode, cutoff, members=members)
@@ -119,14 +145,22 @@ def _unchanged(state, revise):
 
 
 def prepare(connection, skills, cik, as_of, mode, members, *, spec=None, revise=False, accessions=()):
-    """Shared evidence and one set of materials per member, or the committee that already covers this evidence."""
+    """Shared evidence and one set of materials per member, or the committee that already covers this evidence.
+
+    Without named members the committee is the default panel, whose members with requirements join only when the
+    evidence meets them; "excluded" then says who was left out and why.
+    """
     cik = cik_number(cik)
-    members = panel(members, mode)
+    candidates = panel(members, mode)
+    optional = conditional(candidates) if members is None else ()
     connection.execute("BEGIN")
     with connection:
-        state = _state(connection, skills, cik, as_of, mode, members, spec=spec, accessions=accessions)
+        state = _state(connection, skills, cik, as_of, mode, candidates, spec=spec, accessions=accessions,
+                       optional=optional)
+    members = state.members
+    left_out = excluded(candidates, members, state.tasks[members[0]].evidence)
     if reusable := _unchanged(state, revise):
-        return reusable
+        return {**reusable, "excluded": left_out} if left_out else reusable
     materials = {}
     for key, task in state.tasks.items():
         baseline = state.member_baselines[key]
@@ -139,10 +173,11 @@ def prepare(connection, skills, cik, as_of, mode, members, *, spec=None, revise=
             "instructions": task.instructions, "research": json.loads(payload),
             "draft_version": task.settings["draft_version"],
         }
-    return {"status": "ready", "as_of": state.cutoff, "mode": mode, "members": list(members),
-            "research_key": state.key,
-            "baseline": {"committee_id": state.baseline["id"], "as_of": state.baseline["as_of"]} if state.baseline else None,
-            "materials": materials}
+    result = {"status": "ready", "as_of": state.cutoff, "mode": mode, "members": list(members),
+              "research_key": state.key,
+              "baseline": {"committee_id": state.baseline["id"], "as_of": state.baseline["as_of"]} if state.baseline else None,
+              "materials": materials}
+    return {**result, "excluded": left_out} if left_out else result
 
 
 def _member(state, key, draft, review=None):

@@ -27,6 +27,7 @@ PLUGIN = Path("plugins") / NAME
 METHODS = {
     "buffett-investing": "masters/buffett",
     "munger-investing": "masters/munger",
+    "marks-investing": "masters/marks",
     "business-moat": "specialists/business-moat",
     "financial-forensics": "specialists/financial-forensics",
     "intrinsic-valuation": "specialists/intrinsic-valuation",

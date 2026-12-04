@@ -42,7 +42,7 @@ def _ratio(value):
     return format(value.quantize(Decimal("0.000001")), "f")
 
 
-def _annual_rows(connection, cik, cutoff):
+def annual_rows(connection, cik, cutoff):
     """Latest unambiguous annual and instant facts by tag and fiscal end."""
     annual, instant = {}, {}
     for row in facts_at(connection, cik, cutoff):
@@ -58,8 +58,8 @@ def _annual_rows(connection, cik, cutoff):
     return annual, instant
 
 
-def _consecutive(ends):
-    """Fiscal year ends, newest first, while each is about a year after the next."""
+def consecutive(ends, limit=MAX_YEARS):
+    """Fiscal year ends, newest first, while each is about a year after the next, at most `limit`."""
     ordered = sorted(ends, reverse=True)
     chain = ordered[:1]
     for end in ordered[1:]:
@@ -67,12 +67,12 @@ def _consecutive(ends):
         if not 350 <= gap <= 380:
             break
         chain.append(end)
-        if len(chain) == MAX_YEARS:
+        if len(chain) == limit:
             break
     return chain
 
 
-def _revenue_series(annual):
+def revenue_series(annual, limit=MAX_YEARS):
     """The revenue tag whose consecutive fiscal years end latest, then run longest; earlier tags in REVENUE win ties.
 
     Companies move between revenue tags, for example to RevenueFromContractWithCustomerExcludingAssessedTax after
@@ -83,18 +83,18 @@ def _revenue_series(annual):
         rows = annual.get(("us-gaap", tag))
         if not rows:
             continue
-        chain = _consecutive(rows)
+        chain = consecutive(rows, limit)
         rank = (chain[0], len(chain))
         if best is None or rank > best[0]:
             best = (rank, tag, rows)
     return (best[1], best[2]) if best else (None, {})
 
 
-def _margin_source(annual, ends):
-    """The income line for the margin range: the first of MARGIN_SOURCES reported for at least MIN_YEARS of `ends`."""
+def margin_source(annual, ends, minimum=MIN_YEARS):
+    """The income line for margins: the first of MARGIN_SOURCES reported for at least `minimum` of `ends`."""
     for tag, label in MARGIN_SOURCES:
         rows = annual.get(("us-gaap", tag), {})
-        if sum(end in rows for end in ends) >= MIN_YEARS:
+        if sum(end in rows for end in ends) >= minimum:
             return tag, label, rows
     return None, None, {}
 
@@ -117,9 +117,9 @@ def _growth_class(growth):
 
 def classify(connection, cik, cutoff, *, quote=None):
     """One K- record. `quote` is a verified Q- record; without it the asset test reports the price as unverified."""
-    annual, instant = _annual_rows(connection, cik, cutoff)
-    revenue_tag, revenue = _revenue_series(annual)
-    ends = list(reversed(_consecutive(revenue)))
+    annual, instant = annual_rows(connection, cik, cutoff)
+    revenue_tag, revenue = revenue_series(annual)
+    ends = list(reversed(consecutive(revenue)))
     net_income = annual.get(("us-gaap", NET_INCOME), {})
     inputs, metrics, basis, classes = [], {"fiscal_years": ends, "revenue_tag": revenue_tag}, {}, []
     record = {"label": "公司类别", "kind": "lynch_classification", "unit": "classes", "method": METHOD,
@@ -151,7 +151,7 @@ def classify(connection, cik, cutoff, *, quote=None):
         basis[key] = f"{ends[0]} 至 {ends[-1]} 的{source}复合增长 {growth * 100:.1f}%"
     metrics["growth_basis"] = growth_basis if growth is not None else None
 
-    margin_tag, margin_label, operating = _margin_source(annual, ends)
+    margin_tag, margin_label, operating = margin_source(annual, ends)
     margins = [Decimal(operating[end]["value"]) / sales[index]
                for index, end in enumerate(ends) if end in operating and sales[index] > 0]
     inputs.extend(compact_fact(operating[end]) for end in ends if end in operating)

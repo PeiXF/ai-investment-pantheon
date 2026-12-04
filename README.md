@@ -5,7 +5,7 @@
 <p align="center"><strong>Many perspectives. One evidence-driven investment process.</strong></p>
 <p align="center">An AI investment committee inspired by the published investment methods of Warren Buffett, Charlie Munger, and other great investors.<br>Grounded in SEC filings and reproducible financial analysis.</p>
 <p align="center">
-  <a href="CHANGELOG.md"><img alt="Version 2.4.1" src="https://img.shields.io/badge/Version-2.4.1-CFA15B"></a>
+  <a href="CHANGELOG.md"><img alt="Version 2.5.0" src="https://img.shields.io/badge/Version-2.5.0-CFA15B"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-142821"></a>
   <a href="#python-cli"><img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10%2B-CFA15B"></a>
   <a href="#codex-marketplace"><img alt="Codex" src="https://img.shields.io/badge/Codex-plugin-142821"></a>
@@ -91,7 +91,7 @@ The first uses the committee by default, the second selects one master, and the 
 | :--- | :--- | :--- |
 | **Warren Buffett** | Business ownership, cash generation, capital allocation | Available |
 | **Charlie Munger** | Circle of competence, inversion, incentives and misjudgment | Available |
-| Howard Marks | Reserved master | Planned |
+| **Howard Marks** | Second-level thinking, risk as permanent loss, asymmetry and the company's own cycle position | Available; joins the default committee when a verified quote is supplied |
 
 The masters draw on published investment methods; they are not the investors themselves. All masters can use three shared specialist skills:
 
@@ -110,8 +110,10 @@ flowchart TD
     A[Research request] --> B[Shared SEC evidence]
     B --> C[Buffett master]
     B --> D[Munger master]
+    B --> M[Marks master]
     C --> R[Evidence review]
     D --> R
+    M --> R
     R --> E[Chair synthesis]
     E --> F[Validated research memo]
     F --> G[Local research history]
@@ -233,7 +235,7 @@ The [sample list](examples/us-large-cap.csv) is a snapshot from November 23, 202
 | Path | Contents |
 | :--- | :--- |
 | [pantheon/](pantheon/) | Shared Python runtime |
-| [pantheon/skill_resources/masters/](pantheon/skill_resources/masters/) | Buffett and Munger master skills; Marks reserved |
+| [pantheon/skill_resources/masters/](pantheon/skill_resources/masters/) | Buffett, Munger and Marks master skills |
 | [pantheon/skill_resources/specialists/](pantheon/skill_resources/specialists/) | Shared specialist skills |
 | [plugins/pantheon/](plugins/pantheon/) | Codex and Claude Code plugin |
 | [examples/](examples/) | Public sample list |

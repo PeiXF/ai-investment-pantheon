@@ -55,22 +55,25 @@ pantheon/skill_resources/
 ├── masters/
 │   ├── buffett/              buffett-investing
 │   ├── munger/               munger-investing
-│   └── marks/                预留：霍华德·马克斯
+│   └── marks/                marks-investing
 ├── specialists/
 │   ├── business-moat/
 │   ├── financial-forensics/
-│   └── intrinsic-valuation/
+│   ├── intrinsic-valuation/
+│   └── market-expectations/
 └── reviewers/
     └── evidence-review/
 ```
 
 | Skill | 源目录 | 版本 | 职责 |
 | --- | --- | --- | --- |
-| `buffett-investing` | `masters/buffett/` | 0.4.3 | 研究流程、证据核验及底稿模板 |
+| `buffett-investing` | `masters/buffett/` | 0.4.4 | 研究流程、证据核验及底稿模板 |
 | `munger-investing` | `masters/munger/` | 0.1.1 | 能力圈与“太难”、反向检验、激励检验和误判自查 |
+| `marks-investing` | `masters/marks/` | 0.1 | 第二层思维与价格已反映的预期、风险即永久损失、上下行不对称和周期位置 |
 | `business-moat` | `specialists/business-moat/` | 0.2 | 护城河和反证 |
 | `financial-forensics` | `specialists/financial-forensics/` | 0.2 | 财务质量、正常化现金和义务 |
-| `intrinsic-valuation` | `specialists/intrinsic-valuation/` | 0.2.1 | DCF 方法和独立计算脚本 |
+| `intrinsic-valuation` | `specialists/intrinsic-valuation/` | 0.3 | DCF 方法、折现率出处、按公司类别选方法和独立计算脚本 |
+| `market-expectations` | `specialists/market-expectations/` | 0.1 | 读反向 DCF，比较价格隐含的预期与历史增长；只在有已核实报价时加载 |
 | `evidence-review` | `reviewers/evidence-review/` | 0.1 | 逐条核对结论是否被所引证据支持，只在研究入口的复核步骤使用 |
 
 Skill 名称与源目录的对应关系由 `pantheon/skills.py` 的 `SOURCES` 按大师注册表生成，`scripts/build_codex_marketplace.py` 的 `METHODS` 另列一份，测试核对两者一致。安装后的插件仍把每个 Skill 平铺为 `skills/<Skill 名称>/`，`Skills` 同时支持这两种布局。构建只把 `specialists/` 下的专业 Skill 复制进各大师 Skill 的 `references/specialists/`，复核 Skill 不随大师分发。
@@ -88,8 +91,9 @@ Skill 名称与源目录的对应关系由 `pantheon/skills.py` 的 `SOURCES` �
 - `key` 和 `name`：命令中用的键名和显示名称。`key` 同时是 `masters/<key>/` 的目录名。
 - `skill`：主导研究的大师 Skill。
 - `modes`：支持的研究模式及每种模式加载的方法资源，可以包括专业 Skill。每位大师都须支持 `full`。
-- `evidence`：该大师在部分模式下额外采集的证据。目前支持 `proxy`，即最近一份最终代理声明（DEF 14A）中讲考核指标、长期与年度激励、持股与追回要求和关联交易的段落；芒格在 `financial` 和 `full` 模式使用。SEC 同步会登记 DEF 14A，但只有声明了 `proxy` 的大师才会下载、解析和引用它。
-- `sections`：该大师在通用字段之外要求的底稿专属字段。每项说明如何向模型提出要求、如何校验、缺失时记入哪些完成度缺口，以及在报告中如何显示。巴菲特的 `owner_earnings`（股东盈余）是带计算的专属字段。只需文字论证加证据引用的字段，可用 `qualitative_section` 直接声明，例如芒格的 `inversion`（反向检验）和 `incentives`（激励检验）。
+- `evidence`：该大师在部分模式下额外采集的证据。目前支持 `proxy`，即最近一份最终代理声明（DEF 14A）中讲考核指标、长期与年度激励、持股与追回要求和关联交易的段落；芒格在 `financial` 和 `full` 模式使用。SEC 同步会登记 DEF 14A，但只有声明了 `proxy` 的大师才会下载、解析和引用它。另一项是 `cycle`，即 [`finance/cycle.py`](../pantheon/finance/cycle.py) 复算的周期位置（`P-`，一级）：最近一个财年的营业利润率（未申报营业利润时用税前利润率）和同一利润除以平均总资产的回报率，在公司自身最多十个连续财年区间中的位置，按区间三等分给出高位、中位、低位或无波动，连续财年不足五年时为 missing；马克斯在 `screen` 和 `full` 模式使用。周期位置只比较公司自身历史，可以引用但不算实质支持。
+- `requires`：该大师加入默认投资委员会前，本次证据须满足的条件，取自 [`research/conditions.py`](../pantheon/research/conditions.py) 的通用条件表，例如 `verified_quote`（有已核实报价）。条件不满足时该大师不进入默认委员会，`committee-prepare` 的结果在 `excluded` 中写明缺什么、怎样补齐；用户点名时仍可单独研究或用 `--members` 加入。同一张条件表也决定按证据加载的资源，例如有反向 DCF 时加载 `market-expectations`。
+- `sections`：该大师在通用字段之外要求的底稿专属字段。每项说明如何向模型提出要求、如何校验、缺失时记入哪些完成度缺口，以及在报告中如何显示。巴菲特的 `owner_earnings`（股东盈余）是带计算的专属字段。只需文字论证加证据引用的字段，可用 `qualitative_section` 直接声明，例如芒格的 `inversion`（反向检验）和 `incentives`（激励检验）。马克斯的 `priced_in`（价格已反映的预期）、`asymmetry`（上下行不对称）和 `cycle_position`（周期位置）由 [`research/marks.py`](../pantheon/research/marks.py) 校验：价格判断须引用已求解的 `X-` 反向 DCF，没有时填 null 并写价格未核实；不对称在没有已核实报价时只能是无法判断；周期位置须引用 `P-` 并与其位置一致。
 
 底稿、研究链、基线和监测待办都按大师分开保存。数据库第 7 版在 `research_attempt`、`memo` 和 `research_job` 中加入 `master` 列，升级前的研究记为巴菲特。命令行的 `codex-prepare`、`codex-validate`、`codex-save`、`show`、`memos`、`watch`、`screen-review` 和 `monitor` 支持 `--master`，省略时为巴菲特，原有用法和底稿格式不变。`pantheon masters` 列出已登记的大师。
 
@@ -97,7 +101,7 @@ Skill 的路由不重叠：没有点名大师的公司研究和投资建议由�
 
 ### 投资委员会
 
-[`pantheon/research/committee.py`](../pantheon/research/committee.py) 让几位大师用同一份证据各自研究同一家公司，再由主席比较。没有点名大师的研究默认召开委员会，委员为全体支持该模式的大师，也可以用 `--members` 指定至少两位。
+[`pantheon/research/committee.py`](../pantheon/research/committee.py) 让几位大师用同一份证据各自研究同一家公司，再由主席比较。没有点名大师的研究默认召开委员会，委员为全体支持该模式、且本次证据满足其 `requires` 的大师，也可以用 `--members` 指定至少两位。入会条件在取得报价和国债收益率之后、采集其他额外证据之前判定，委员会清单记录最终委员，之后按清单重建证据不会因此过期。
 
 - **共用证据。** [`workflow.build_panel`](../pantheon/research/workflow.py) 只构建一次证据：采集任一委员要求的额外证据（例如芒格的代理声明），按最长的委员说明分配正文段落预算，使每位委员的材料都不超过上限。没有要求代理声明的委员只收到一条说明，告诉它这些段落是共用证据，不加载其他大师的方法。每位委员的说明、专属字段和指纹各自独立，设置中记录 `committee` 委员名单，单人研究的说明和证据不变。
 - **独立撰写。** `committee-prepare` 写出委员会清单 `committee.json` 和每位委员一份材料，并给出可直接交给子 agent 的 `brief`。材料放在按 `research_key` 命名的 `run-<前缀>/` 目录，证据或基线变化后换新目录，旧底稿不会混进新一轮。委员底稿按单人底稿的同一套规则校验（`memo_document`），委员材料不能用 `codex-validate` 或 `codex-save` 处理。
@@ -143,15 +147,15 @@ python3 acceptance/blind_review.py score work/pair.json work/grades.json --key w
 ```
 
 - 清单含 `case_id`、`as_of`、`task`、固定的 `sources` 和两份底稿，可选 `master`，省略时为巴菲特。`archive` 只接受同一发行人、同一大师、同一模式和相同截止时点的两份已存底稿，证据包带上资本配置核查和每条证据的等级。
-- 评分标准由大师注册表推出：经营机制、最强反证、研究状态与下一步是通用维度，每个大师专属字段再加一个维度。巴菲特为股东盈余，共四个维度；芒格为反向检验和激励检验，共五个维度。盲评包列出该大师的维度和关键错误代码，`unsupported_<字段>` 表示该专属判断缺少支持。
-- 每个维度 0–2 分，给 2 分须引用证据包中的编号。通过要求平均每个维度至少 1.5 分（四个维度为 6 分，五个维度为 8 分）、没有 0 分且没有关键错误。
+- 评分标准由大师注册表推出：经营机制、最强反证、研究状态与下一步是通用维度，每个大师专属字段再加一个维度。巴菲特为股东盈余，共四个维度；芒格为反向检验和激励检验，共五个维度；马克斯为价格已反映的预期、上下行不对称和周期位置，共六个维度。证据包保留派生记录（公司类别、反向 DCF、周期位置）的全部字段。盲评包列出该大师的维度和关键错误代码，`unsupported_<字段>` 表示该专属判断缺少支持。
+- 每个维度 0–2 分，给 2 分须引用证据包中的编号。通过要求平均每个维度至少 1.5 分（四个维度为 6 分，五个维度为 8 分，六个维度为 9 分）、没有 0 分且没有关键错误。
 
 ### 新增投资大师
 
 1. 在 `pantheon/skill_resources/masters/<key>/` 下编写该大师的 `SKILL.md`，`name` 用 `<key>-investing` 形式，并按需添加 `references/`、`assets/`、`scripts/` 和 `agents/`。删除目录中的 `.gitkeep`。
 2. 在 `pantheon/skills.py` 的 `VERSIONS` 中登记该 Skill 的方法版本，在 `scripts/build_codex_marketplace.py` 的 `METHODS` 中登记源目录。大师排在专业 Skill 之前。
 3. 在 `pantheon/masters.py` 中定义该大师的 `Master`，写明 `modes` 和 `sections`，再加入 `MASTERS`。
-4. 大师 Skill 的 `description` 限定为用户点名该大师时使用，并写明两个只属于该大师的触发语，与正文「视为进入」一行一致。新大师自动加入默认的投资委员会。
+4. 大师 Skill 的 `description` 限定为用户点名该大师时使用，并写明两个只属于该大师的触发语，与正文「视为进入」一行一致。新大师自动加入默认的投资委员会；声明了 `requires` 的大师只在本次证据满足条件时加入。
 5. 重新生成 Marketplace，运行自动测试。[`tests/test_masters.py`](../tests/test_masters.py) 会核对注册表与 Skill 目录、底稿字段和路由是否一致。
 
 这些方法源于原 AI Buffett 0.4.1 插件发行包。仓库保留每个研究方法的一份源文件，Marketplace 安装包由该目录生成。

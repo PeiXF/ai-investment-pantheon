@@ -5,7 +5,7 @@
 <p align="center"><strong>多元投资视角，同一套证据标准。</strong></p>
 <p align="center">借鉴沃伦·巴菲特、查理·芒格等投资大师公开研究方法的 AI 投资委员会。<br>以 SEC 披露为证据，以可复算的财务分析为基础。</p>
 <p align="center">
-  <a href="CHANGELOG.md"><img alt="Version 2.4.1" src="https://img.shields.io/badge/Version-2.4.1-CFA15B"></a>
+  <a href="CHANGELOG.md"><img alt="Version 2.5.0" src="https://img.shields.io/badge/Version-2.5.0-CFA15B"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-142821"></a>
   <a href="#python-cli"><img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10%2B-CFA15B"></a>
   <a href="#codex-marketplace"><img alt="Codex" src="https://img.shields.io/badge/Codex-plugin-142821"></a>
@@ -91,7 +91,7 @@ pantheon storage
 | :--- | :--- | :--- |
 | **沃伦·巴菲特** | 企业所有者视角、现金创造与资本配置 | 已支持 |
 | **查理·芒格** | 能力圈、逆向思考、激励和误判 | 已支持 |
-| 霍华德·马克斯 | 预留大师位置 | 规划中 |
+| **霍华德·马克斯** | 第二层思维、风险即永久损失、上下行不对称和公司自身的周期位置 | 已支持；有已核实报价时加入默认委员会 |
 
 大师 Skill 借鉴公开投资方法，并非投资人本人。所有大师均可调用三项共享专业 Skill：
 
@@ -110,8 +110,10 @@ flowchart TD
     A[研究请求] --> B[共享 SEC 证据]
     B --> C[巴菲特大师]
     B --> D[芒格大师]
+    B --> M[马克斯大师]
     C --> R[证据复核]
     D --> R
+    M --> R
     R --> E[主席综合判断]
     E --> F[校验研究底稿]
     F --> G[本地研究历史]
@@ -233,7 +235,7 @@ pantheon monitor-status --format text
 | 路径 | 内容 |
 | :--- | :--- |
 | [pantheon/](pantheon/) | 共享 Python 运行时 |
-| [pantheon/skill_resources/masters/](pantheon/skill_resources/masters/) | 巴菲特、芒格大师 Skill；马克斯预留 |
+| [pantheon/skill_resources/masters/](pantheon/skill_resources/masters/) | 巴菲特、芒格和马克斯大师 Skill |
 | [pantheon/skill_resources/specialists/](pantheon/skill_resources/specialists/) | 共享专业 Skill |
 | [plugins/pantheon/](plugins/pantheon/) | Codex 与 Claude Code 插件 |
 | [examples/](examples/) | 公开示例名单 |
