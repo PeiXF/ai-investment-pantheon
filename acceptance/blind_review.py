@@ -29,6 +29,8 @@ CORE_ERRORS = ("wrong_metric", "wrong_period", "wrong_scope", "bad_calculation",
 SOURCE_FIELDS = ("accession", "tag", "form", "formula", "unit", "start", "end", "period_end", "value",
                  "available_at", "ambiguous", "source", "filing_source", "label", "locator", "text", "inputs", "members")
 SOURCE_COLLECTIONS = ("filings", "facts", "calculations", "passages", "segment_facts", "capital_checks")
+# Computed records keep all their fields: capital checks, and the quote, class, reverse DCF and cycle position.
+COMPUTED_COLLECTIONS = ("capital_checks", "market", "classification", "expectations", "cycle")
 
 
 def rubric(master=DEFAULT_MASTER):
@@ -264,11 +266,11 @@ def analyst_text(document):
 
 
 def snapshot_sources(evidence):
-    """The saved evidence a memo cites, with each record's tier; capital checks keep all their computed details."""
+    """The saved evidence a memo cites, with each record's tier; computed records keep all their details."""
     sources = {}
-    for section in SOURCE_COLLECTIONS:
+    for section in dict.fromkeys((*SOURCE_COLLECTIONS, *COMPUTED_COLLECTIONS)):
         for row in evidence.get(section, []):
-            fields = ({key: value for key, value in row.items() if key != "id"} if section == "capital_checks"
+            fields = ({key: value for key, value in row.items() if key != "id"} if section in COMPUTED_COLLECTIONS
                       else {key: row[key] for key in SOURCE_FIELDS if key in row})
             sources[row["id"]] = {"kind": section, "tier": tier(row), **fields}
     return sources

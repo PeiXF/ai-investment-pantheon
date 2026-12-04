@@ -1,0 +1,4 @@
+interface:
+  display_name: "AI Investment Pantheon · 马克斯周期与风险研究"
+  short_description: "看价格预期、周期位置和不对称的上市公司研究"
+  default_prompt: "用马克斯的方法研究我指定的公司。"

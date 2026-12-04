@@ -104,7 +104,7 @@ def test_claude_marketplace_manifests_and_default_skill_layout():
         assert f"name: {name}" in header
         commands.add(f"/{claude['name']}:{name}")
     assert commands == {
-        "/pantheon:pantheon", "/pantheon:buffett-investing", "/pantheon:munger-investing",
+        "/pantheon:pantheon", "/pantheon:buffett-investing", "/pantheon:munger-investing", "/pantheon:marks-investing",
         "/pantheon:business-moat", "/pantheon:financial-forensics", "/pantheon:intrinsic-valuation",
         "/pantheon:market-expectations", "/pantheon:evidence-review",
     }

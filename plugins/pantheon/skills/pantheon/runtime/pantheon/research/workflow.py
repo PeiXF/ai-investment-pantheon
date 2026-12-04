@@ -11,14 +11,14 @@ from ..edgar.facts import CAPEX_FORMULAS, CFO, compact_fact, context_key, facts_
 from ..edgar import dimensions
 from ..edgar.filing_text import DIMENSION_MODES, cached_excerpts
 from ..edgar.sec import EARNINGS_FORMS, PERIODIC_FORMS, cik_number, cutoff_time, is_earnings_announcement
-from ..finance import classification, expectations, owner_earnings
+from ..finance import classification, cycle, expectations, owner_earnings
 from ..finance.capital_review import build as build_capital_review
 from ..finance.valuation import attach_risk_free, plan, valuation_gaps
 from .. import masters
 from ..masters import DEFAULT_MASTER
 from ..skills import PLUGIN_VERSION
 from ..storage import ledger
-from . import business_check, claims, market, report, text_figures
+from . import business_check, claims, conditions, market, report, text_figures
 from .audit import evidence_audit
 from .draft import CORE_FIELDS, DRAFT_VERSION, FIGURE_CHECKS, FINDING_KINDS, JUDGMENT_INSTRUCTIONS, OPTIONAL_FIELDS
 from .draft import DraftValidationError, RESEARCH_STATUSES, SEGMENT_CHECKS, draft_issue, evidence_ids, issues_at
@@ -74,6 +74,9 @@ DISCOUNT_INSTRUCTIONS = """
 """
 EXPECTATIONS_INSTRUCTIONS = """
 evidence.expectations 的 X- 条目是程序复算的反向 DCF：value 是价格隐含的预测期年增速，historical_growth 是 K- 给出的历史复合增长，implied_years_at_historical_growth 是历史增速须延续的年数，implied_return_at_historical_growth 是历史增速延续时价格隐含的年回报，hurdle_rate 是情景折现率，sensitivity 是不同折现率和终值增速下的隐含增速。status 为 price_unverified 时价格结论写“价格未核实”。只把隐含预期与历史增长比较，判断预期偏高、合理、偏低或无法判断，并写明依据；不据此给内在价值。
+"""
+CYCLE_INSTRUCTIONS = """
+evidence.cycle 的 P- 条目是程序复算的周期位置：最近一个财年的利润率和资产回报率处在公司自身最多十个连续财年区间的什么位置。range_position 为 0 表示历史最低、1 表示历史最高，position_label 是按 thresholds 给出的高位、中位、低位或无波动，low、high、history 列出各财年数值，income_tag 写明用的是营业利润还是税前利润。只比较公司自身历史，行业所处位置尚无同行数据。status 为 missing 时写明无法判断周期位置。
 """
 COMMITTEE_INSTRUCTIONS = """
 你是投资委员会的一位委员，按本大师的方法独立撰写底稿。其他委员读同一份证据、各自成稿，最后由主席并列比较各份底稿的 status、judgment.confidence、judgment.summary、judgment.counterevidence 和 judgment.falsification，这几项要写清楚。按本方法得出自己的判断，不揣测或迎合其他委员的结论，也不打开其他委员的材料或底稿。
@@ -365,7 +368,7 @@ def _shared_evidence(connection, skills, cik, as_of, mode, spec):
 def _method_instructions(skills, profile, mode, evidence, valuation, capital_review, extras, *, committee=False):
     """One master's methods and research instructions over the evidence it reads."""
     methods = skills.for_research(mode, valuation=valuation is not None, master=profile.key,
-                                  expectations=any(row["status"] == "ok" for row in evidence.get("expectations", ())))
+                                  conditions=conditions.met(evidence))
     instructions = INSTRUCTIONS + "\n" + "\n".join(f"## {path}\n{body}" for path, body in methods.items())
     if any(is_earnings_announcement(row) for row in evidence["filings"]):
         instructions += "\n只有读到正文摘录才能分析 8-K 内容。业绩附件是公司公告口径，正式财务数值的可复算主张来自标准事实。"
@@ -384,6 +387,8 @@ def _method_instructions(skills, profile, mode, evidence, valuation, capital_rev
         instructions += "\n" + market.INSTRUCTIONS
     if evidence.get("expectations"):
         instructions += "\n" + EXPECTATIONS_INSTRUCTIONS
+    if "cycle" in evidence:
+        instructions += "\n" + CYCLE_INSTRUCTIONS
     if valuation:
         instructions += "\n" + DISCOUNT_INSTRUCTIONS
     if valuation and valuation.get("price_assessment"):
@@ -395,19 +400,31 @@ def _method_instructions(skills, profile, mode, evidence, valuation, capital_rev
     return methods, instructions
 
 
-def build_panel(connection, skills, cik, as_of, mode, members, *, spec=None, accessions=(), committee=True):
+def unmet(profile, evidence):
+    """The conditions a master requires that this evidence does not meet."""
+    met = conditions.met(evidence)
+    return [name for name in profile.requires if name not in met]
+
+
+def build_panel(connection, skills, cik, as_of, mode, members, *, spec=None, accessions=(), committee=True,
+                optional=()):
     """Research inputs for several masters over one evidence package, keyed by master.
 
     Every member reads the same evidence: the extra sources any member asks for are collected once, and filing
     passages are budgeted for the longest instructions so each member's materials fit. Each member keeps its own
-    methods, draft sections and fingerprint.
+    methods, draft sections and fingerprint. Members listed in `optional` join only when the evidence meets what
+    they require; the result then holds only the members who joined, and their extra sources alone are collected.
     """
     profiles = [masters.get(key) for key in members]
     for profile in profiles:
         profile.plan(mode)
-    extras = masters.panel_sources(members, mode)
     cutoff, evidence, filings, snapshot_hash, capital_review, valuation = _shared_evidence(
         connection, skills, cik, as_of, mode, spec)
+    profiles = [profile for profile in profiles if profile.key not in optional or not unmet(profile, evidence)]
+    members = tuple(profile.key for profile in profiles)
+    extras = masters.panel_sources(members, mode)
+    if "cycle" in extras:
+        evidence["cycle"] = cycle.positions(connection, cik, cutoff)
     prepared = {profile.key: _method_instructions(skills, profile, mode, evidence, valuation, capital_review, extras,
                                                   committee=committee) for profile in profiles}
     longest = max((instructions for _, instructions in prepared.values()), key=lambda text: len(text.encode()))

@@ -7,7 +7,7 @@ from .common import load_json
 from .masters import DEFAULT_MASTER, EXPECTATIONS, FINANCE, MASTERS, MOAT, SPECIALISTS, VALUATION
 from .masters import get as master_by_key
 
-PLUGIN_VERSION = "2.4.1"
+PLUGIN_VERSION = "2.5.0"
 # The reviewer that checks each conclusion against the evidence it cites. Only the research entry runs it, between
 # a memo passing its preflight and the memo being saved or compared by the committee chair.
 REVIEW = "evidence-review"
@@ -16,6 +16,7 @@ REVIEWERS = (REVIEW,)
 VERSIONS = {
     "buffett-investing": "0.4.4",
     "munger-investing": "0.1.1",
+    "marks-investing": "0.1",
     "business-moat": "0.2",
     "financial-forensics": "0.2",
     "intrinsic-valuation": "0.3",
@@ -92,11 +93,13 @@ class Skills:
             **{f"{skill}/{item}": self.path(skill, item).read_text(encoding="utf-8") for item in resources},
         }
 
-    def for_research(self, mode, *, valuation=False, master=DEFAULT_MASTER, expectations=False):
+    def for_research(self, mode, *, valuation=False, master=DEFAULT_MASTER, conditions=()):
+        """Methods for one master's research: its plan for the mode, intrinsic-valuation when a scenario file gives a
+        valuation, and market-expectations once the evidence meets the reverse_dcf condition."""
         selected = dict(master_by_key(master).plan(mode))
         if valuation:
             selected[VALUATION] = VALUE_RESOURCES
-        if expectations:
+        if "reverse_dcf" in conditions:
             selected[EXPECTATIONS] = EXPECTATION_RESOURCES
         return {name: body for skill, resources in selected.items()
                 for name, body in self.bundle(skill, resources).items()}

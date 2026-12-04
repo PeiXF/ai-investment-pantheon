@@ -24,9 +24,9 @@ DISCOUNT_BASIS_LABELS = {"sourced": "已核对：10 年期国债收益率加写�
                          "risk_free_unavailable": "缺少可用的国债收益率，出处无法核对"}
 MODE_LABELS = {"screen": "初筛", "moat": "护城河", "financial": "财务核查", "full": "完整研究"}
 SUBSTANTIVE_COLLECTIONS = ("facts", "calculations", "passages", "capital_checks", "segment_facts")
-# Collections a report can cite. Quotes, yields, the company class and the reverse DCF are citable but never
-# substantive support on their own.
-DERIVED_COLLECTIONS = ("classification", "expectations")
+# Collections a report can cite. Quotes, yields, the company class, the reverse DCF and the cycle position are citable
+# but never substantive support on their own.
+DERIVED_COLLECTIONS = ("classification", "expectations", "cycle")
 CITED_COLLECTIONS = (*SUBSTANTIVE_COLLECTIONS, "filings", "market", *DERIVED_COLLECTIONS)
 LINKED_HOSTS = {"www.sec.gov", "data.sec.gov", "sec.gov", "home.treasury.gov"}
 
@@ -125,9 +125,9 @@ def assess(draft, snapshot, mode, *, baseline_id=None, changed_ids=(), verified_
 
 
 def derived_ids(snapshot):
-    """A company class that could be formed and a reverse DCF solved from a verified price."""
+    """A company class that could be formed, a reverse DCF solved from a verified price and a placed cycle position."""
     return ({row["id"] for row in snapshot.get("classification", ()) if row["status"] != "missing"}
-            | {row["id"] for row in snapshot.get("expectations", ()) if row["status"] == "ok"})
+            | {row["id"] for kind in ("expectations", "cycle") for row in snapshot.get(kind, ()) if row["status"] == "ok"})
 
 
 def _percent(value, digits=1):
@@ -147,6 +147,13 @@ def classification_lines(record, evidence):
         lines.append(f"- **资产型** {_text(asset['reason'])}")
     lines.append(_text(f"增长分档：稳定增长不低于 {_percent(thresholds['stalwart_min_growth'], 0)}，快速增长不低于 "
                        f"{_percent(thresholds['fast_min_growth'], 0)}；分档门槛待用 SEC 横截面校准。"))
+    return lines
+
+
+def cycle_lines(records, evidence):
+    """Where the latest margin and return sit in the company's own history; the industry needs peer data."""
+    lines = [_cited(f"{record['reason']}。", [record["id"]], evidence) for record in records]
+    lines.append(_text("只与公司自身历史比较，行业所处位置尚无同行数据。"))
     return lines
 
 
@@ -492,6 +499,8 @@ def render(document):
         _section(lines, "公司类别", *classification_lines(record, evidence))
     for record in snapshot.get("expectations", ()):
         _section(lines, "市场隐含预期", *expectation_lines(record, evidence))
+    if records := snapshot.get("cycle"):
+        _section(lines, "公司自身的周期位置", *cycle_lines(records, evidence))
     if valuation_status := document.get("valuation_status"):
         valuation = document.get("valuation") or {}
         if price_assessment := valuation.get("price_assessment"):

@@ -2,7 +2,8 @@
 
 Every master shares the SEC evidence pipeline, the core draft fields, storage and the specialist skills. A master
 adds its own skill under skill_resources/masters/<key>/, the research modes it supports with the resources each mode
-loads, and optional draft sections that Python checks, counts toward completeness and renders in the memo.
+loads, and optional draft sections that Python checks, counts toward completeness and renders in the memo. A master
+may also require evidence before joining the default committee, named after research.conditions.CONDITIONS.
 """
 
 from dataclasses import dataclass
@@ -10,13 +11,15 @@ from types import MappingProxyType
 from typing import Callable
 
 from .finance import owner_earnings
+from .research import marks
 from .research.claims import validate_qualitative_text
 from .research.draft import DraftValidationError, evidence_ids
 
 RESEARCH_MODES = ("screen", "moat", "financial", "full")
 # Evidence beyond what every research mode collects. "proxy" adds the newest definitive proxy statement (DEF 14A):
-# executive pay design, performance metrics and related-person transactions.
-EVIDENCE_SOURCES = ("proxy",)
+# executive pay design, performance metrics and related-person transactions. "cycle" adds where the latest margin and
+# return sit in the company's own history (P-).
+EVIDENCE_SOURCES = ("proxy", "cycle")
 # market-expectations joins research only when a verified quote and an expectations block give it a reverse DCF.
 MOAT, FINANCE, VALUATION, EXPECTATIONS = SPECIALISTS = (
     "business-moat", "financial-forensics", "intrinsic-valuation", "market-expectations")
@@ -63,6 +66,8 @@ class Master:
     """An investment master: the skill that leads the research and what the master adds to the draft.
 
     evidence pairs an extra evidence source with the research modes that collect it, e.g. ("proxy", ("full",)).
+    requires names the conditions the evidence must meet before the master joins the default committee; a user who
+    names the master still gets the master, whose sections then say what the missing evidence leaves undecided.
     """
 
     key: str
@@ -71,6 +76,7 @@ class Master:
     modes: MappingProxyType
     sections: tuple = ()
     evidence: tuple = ()
+    requires: tuple = ()
 
     def sources(self, mode):
         """The extra evidence sources this master collects in a research mode."""
@@ -208,8 +214,36 @@ MUNGER = Master(
     evidence=(("proxy", ("financial", "full")),),
 )
 
+MARKS = Master(
+    key="marks",
+    name="霍华德·马克斯",
+    skill="marks-investing",
+    modes=research_plan({
+        "screen": {"marks-investing": ("references/second-level.md", "references/cycles.md")},
+        "full": {
+            "marks-investing": ("references/decision-framework.md", "references/second-level.md",
+                                "references/risk-and-asymmetry.md", "references/cycles.md",
+                                "assets/investment-memo.md"),
+            FINANCE: ("references/financial-review.md", "assets/valuation-handoff.md"),
+        },
+    }),
+    sections=(
+        Section("priced_in", "价格已反映的预期", marks.PRICED_IN_INSTRUCTIONS, marks.check_priced_in,
+                modes=frozenset({"screen", "full"}), gaps=marks.gaps("priced_in"), render=marks.render_priced_in,
+                statements=marks.priced_in_statements),
+        Section("asymmetry", "上下行不对称", marks.ASYMMETRY_INSTRUCTIONS, marks.check_asymmetry,
+                modes=frozenset({"screen", "full"}), gaps=marks.gaps("asymmetry"), render=marks.render_asymmetry,
+                statements=marks.asymmetry_statements),
+        Section("cycle_position", "周期位置", marks.CYCLE_INSTRUCTIONS, marks.check_cycle_position,
+                modes=frozenset({"screen", "full"}), gaps=marks.gaps("cycle_position"),
+                render=marks.render_cycle_position, statements=marks.cycle_position_statements),
+    ),
+    evidence=(("cycle", ("screen", "full")),),
+    requires=("verified_quote",),
+)
+
 DEFAULT_MASTER = BUFFETT.key
-MASTERS = MappingProxyType({master.key: master for master in (BUFFETT, MUNGER)})
+MASTERS = MappingProxyType({master.key: master for master in (BUFFETT, MUNGER, MARKS)})
 
 
 def get(key):
@@ -233,5 +267,6 @@ def describe():
     return [{"key": master.key, "name": master.name, "skill": master.skill, "modes": list(master.modes),
              "sections": [section.name for section in master.sections],
              "evidence": {source: list(modes) for source, modes in master.evidence},
+             "requires": list(master.requires),
              "default": master.key == DEFAULT_MASTER}
             for master in MASTERS.values()]
