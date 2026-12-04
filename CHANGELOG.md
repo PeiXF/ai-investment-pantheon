@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 2.5.0 · 2026-12-04
+## [2.5.0](https://github.com/PeiXF/ai-investment-pantheon/releases/tag/v2.5.0) · 2026-12-04
 
 - Add Howard Marks as the third master (`marks-investing` 0.1). His memo adds three checked sections. `priced_in` says what the price has priced in, judged as too optimistic, about right, too pessimistic or undecided; it must cite a solved reverse DCF (`X-`) and at least one financial fact, calculation or filing passage, and without a verified quote it stays null and the report says the price is unverified. `asymmetry` names the most likely path to permanent loss and the source of upside; its verdict can only be undecided without a verified quote. `cycle_position` places the company in its own history and must agree with the position of a cycle record it cites. The skill's nine principles cite *The Most Important Thing* and Oaktree memos by title and date; only their metadata was checked, and quotations must be checked against the originals. A memo without a verified quote cannot be a buy candidate.
 - Add the company's own cycle position as `P-` evidence (`cycle` collection, tier 1), for masters that ask for it. Python reads up to ten consecutive fiscal years of point-in-time annual data and places the latest year's operating margin (pre-tax margin when no operating income is reported) and the same income over average total assets within the company's own range: high, middle or low by thirds of the range, or flat. Fewer than five consecutive years, or a missing latest year, leaves the record missing. The record compares only with the company's own history; the industry's position waits for peer data. Reports add a section on it, and it can be cited but is never substantive support.
