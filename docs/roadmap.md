@@ -37,7 +37,7 @@
 | 1 | 2.2.0 | `evidence-review` 0.1、单人和委员会的复核命令、底稿 `evidence_review` 字段、研究入口接入；统一 README、AGENTS.md 和入口对登录会话的说法 | 复核记录写明运行方式（独立子 agent 或同一对话）；未复核的底稿记为“未经证据复核”但不降级 | 已合并（2.2.0）；错配验收集于 2026-12-03 由独立子 agent 复核通过，验收中发现的分页缺陷在 2.4.1 修复 |
 | 2 | 2.3.0 | `Q-` 报价和 `Y-` 国债收益率进证据包，`doctor` 检查财政部域名 | 只在带情景文件的研究中加入市场数据；报价须记录数据授权才进证据包，没有授权的报价只按原规则参与价格排序；财政部文档中的 XML 地址返回 404，改用利率页面提供下载的年度文件 | 已合并（2.3.0） |
 | 3 | 2.4.0 | `classification.py`、`expectations.py`、`market-expectations` 0.1、`intrinsic-valuation` 0.3 | 估值只改折现率出处和按类别选方法，周期型和资产型先标“待补”；市场预期只与历史增长比较；林奇分档改成相接的区间（7%、16% 为界），每条记录写明所用门槛和书中区间；反向 DCF 只在有已核实报价时求解 | 已合并（2.4.0）；核对真实公司时修了收入科目和营业利润缺失两处（2.4.1），3 家公司的分类结果待人工确认 |
-| 4 | 2.5.0 | `cycle.py`、`Master.requires` 与按证据加载的通用条件、`marks-investing` 0.1 及盲评评分项 | 马克斯暂不加载 `industry-research`；周期位置只比公司自身历史；不对称暂不引用财务安全指标 | 已实现（2.5.0），待合并 |
+| 4 | 2.5.0 | `cycle.py`、`Master.requires` 与按证据加载的通用条件、`marks-investing` 0.1 及盲评评分项 | 马克斯暂不加载 `industry-research`；周期位置只比公司自身历史；不对称暂不引用财务安全指标 | 已合并（2.5.0），随 v2.5.0 发布 |
 | 5 | 2.6.0 | `safety.py`、`growth.py`、`financial-forensics` 0.3、`growth-runway` 0.1、`business-moat` 0.3 | 另加 `intrinsic-valuation` 0.4（增长区间取自 `growth-runway`，资产型用净流动资产价值，周期型用全周期正常化）和 `market-expectations` 0.1.1（与增长区间比较） | 待开始 |
 | 6 | 2.7.0 | 按公司类别调度：`masters.py` 增加按类别追加的资源，入口读取 `research.classification` | 复用第 4 步的加载条件 | 待开始 |
 | 7 | 2.8.0 | `edgar/frames.py`、`finance/peers.py`、`industry-research` 0.1、`market-expectations` 0.2 | 芒格和马克斯从这一步开始加载 `industry-research` | 待开始 |
