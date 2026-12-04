@@ -6,12 +6,14 @@ from decimal import Decimal
 from ..common import now
 from ..edgar.facts import facts_at
 from ..edgar.sec import cik_number, cutoff_time
+from ..research import runway
 from .metrics import extract_metrics
 from .price_priority import OPTIONAL_QUOTE_FIELDS, QUOTE_FIELDS, rules as price_rules
 
 BASIS_KEYS = ("accession", "taxonomy", "tag", "unit", "start", "end", "value")
 SHARE_TAGS = (("dei", "EntityCommonStockSharesOutstanding"), ("us-gaap", "CommonStockSharesOutstanding"))
 SCENARIOS = ("审慎情景", "基准情景")
+GROWTH_CASES = {"审慎情景": "low", "基准情景": "mid"}
 MAX_BASIS = 12
 NOTES = (
     "basis 由程序按截止时点证据预填，每行对应一条已入库的 SEC 财务观察；改动或补充时须保持字段与原始观察一致。",
@@ -20,6 +22,9 @@ NOTES = (
     "source 写明风险溢价的来源。删去 discount_rate_basis 时估值照算，但底稿完成度按证据有限计。",
     "需要反向 DCF 时在顶层加 expectations：{scenario, base_cash_flow, rationale}，scenario 取一个永续终值情景，"
     "base_cash_flow 是基期正常化现金，rationale 说明其来源；还需要记录了数据授权的报价。",
+    "growth_basis 指向已保存底稿的增长区间（growth-runway 的交付）：程序已预填最近一份底稿的 memo_id，审慎情景取 low、基准情景取 mid，"
+    "可按需改档；base_cash_flow 填预测期第一年之前的基期现金，程序核对现金路径隐含的年增速落在所选一档的区间内（容差 0.05 个百分点），"
+    "超出时准备研究失败。没有可用的增长区间时 growth_basis 为 null，估值照算，但底稿完成度按证据有限计。",
     "share_count 取最近可见的流通股数。cash_flow_type 默认 FCFE；改用 FCFF 时请填写 equity_adjustments，例如负的净债务。",
     "需要价格排序时，补一个下行情景，把 priority 写成 {conservative_scenario, downside_scenario, quote}，quote 按 quote_template 填写。",
     "只需要报价时，把 quote_template 填好后放在顶层 quote。第三方行情须在 license 写明数据授权，报价才作为 Q- 证据进入证据包；"
@@ -74,12 +79,27 @@ def _owner_earnings(connection, cik, cutoff):
     return None
 
 
-def _skeleton(name, share_count, candidates):
+def _growth(connection, cik, cutoff):
+    """The latest checked growth range (growth_runway) in a memo visible at the cutoff, if any."""
+    for row in connection.execute(
+        """SELECT id, mode, backend, as_of, document FROM memo
+           WHERE cik = ? AND as_of <= ? AND backend != 'offline' ORDER BY as_of DESC, id DESC""", (cik, cutoff),
+    ):
+        if span := runway.ranges(json.loads(row["document"])):
+            return {"source": "growth_runway", "memo_id": row["id"], "mode": row["mode"], "backend": row["backend"],
+                    "memo_as_of": row["as_of"], "range": span,
+                    "note": "已核对底稿的增长区间，各情景的预测期现金增速须落在所选一档的区间内。"}
+    return None
+
+
+def _skeleton(name, share_count, candidates, growth):
     calc = {"status": "仅限指定情景", "cash_flow_type": "FCFE", "annual_cash_flows": None, "discount_rate": None,
             "terminal": {"type": "perpetuity", "base_cash_flow": None, "growth_rate": None},
             "share_count": share_count}
     item = {"name": name, "assumptions": [], "calc": calc,
-            "discount_rate_basis": {"equity_risk_premium": None, "source": None}}
+            "discount_rate_basis": {"equity_risk_premium": None, "source": None},
+            "growth_basis": {"memo_id": growth["memo_id"], "case": GROWTH_CASES[name], "base_cash_flow": None}
+            if growth else None}
     if candidates:
         item["cash_flow_candidates"] = candidates
     return item
@@ -134,8 +154,11 @@ def build(connection, cik, as_of):
     if not basis:
         raise ValueError("截止时点没有可预填的财务证据：" + "；".join(gaps))
     candidate = _owner_earnings(connection, cik, cutoff)
+    growth = _growth(connection, cik, cutoff)
+    if growth is None:
+        gaps.append("截止时点没有带增长区间（growth_runway）的已保存底稿，growth_basis 留空，估值完成度按证据有限计")
     tickers = json.loads(company["tickers"])
-    scenarios = [_skeleton(name, share_count, [candidate] if candidate and name == "基准情景" else [])
+    scenarios = [_skeleton(name, share_count, [candidate] if candidate and name == "基准情景" else [], growth)
                  for name in SCENARIOS]
     quote = dict.fromkeys(sorted(QUOTE_FIELDS | OPTIONAL_QUOTE_FIELDS))
     quote.update(cik=cik, ticker=tickers[0] if tickers else None, currency="USD", kind="close")
@@ -144,7 +167,7 @@ def build(connection, cik, as_of):
         "template": {"generated_at": now(), "cik": cik, "company": company["name"], "as_of": cutoff,
                      "fiscal_year_end": metrics["fiscal_year_end"],
                      "net_debt": {key: net_debt[key] for key in ("status", "value", "method", "reason")},
-                     "gaps": gaps, "notes": list(NOTES)},
+                     "growth_range": growth, "gaps": gaps, "notes": list(NOTES)},
         "quote_template": quote, "quote_rules": price_rules(),
     }
 
@@ -177,6 +200,10 @@ def missing_fields(spec):
             needed = {"perpetuity": (("base_cash_flow", "终值基数"), ("growth_rate", "永续增长率")),
                       "finite": (("net_proceeds", "期末净回收"),)}.get(terminal.get("type"), ())
             fields.extend(f"calc.terminal.{key}（{text}）" for key, text in needed if terminal.get(key) is None)
+        growth = item.get("growth_basis")
+        if isinstance(growth, dict):
+            fields.extend(f"growth_basis.{key}（{text}）" for key, text in (
+                ("memo_id", "增长区间所在底稿"), ("case", "增长档位"), ("base_cash_flow", "基期现金")) if growth.get(key) is None)
         if fields:
             gaps.append(f"「{label}」" + "、".join(fields))
     priority = spec.get("priority")

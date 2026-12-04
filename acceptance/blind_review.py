@@ -29,8 +29,9 @@ CORE_ERRORS = ("wrong_metric", "wrong_period", "wrong_scope", "bad_calculation",
 SOURCE_FIELDS = ("accession", "tag", "form", "formula", "unit", "start", "end", "period_end", "value",
                  "available_at", "ambiguous", "source", "filing_source", "label", "locator", "text", "inputs", "members")
 SOURCE_COLLECTIONS = ("filings", "facts", "calculations", "passages", "segment_facts", "capital_checks")
-# Computed records keep all their fields: capital checks, and the quote, class, reverse DCF and cycle position.
-COMPUTED_COLLECTIONS = ("capital_checks", "market", "classification", "expectations", "cycle")
+# Computed records keep all their fields: capital checks, the quote, class, reverse DCF, cycle position, financial
+# safety and growth history.
+COMPUTED_COLLECTIONS = ("capital_checks", "market", "classification", "expectations", "cycle", "safety", "growth")
 
 
 def rubric(master=DEFAULT_MASTER):

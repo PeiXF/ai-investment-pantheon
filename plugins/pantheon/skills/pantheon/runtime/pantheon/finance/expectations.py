@@ -17,7 +17,9 @@ MAX_YEARS = 40
 RATE_STEP, GROWTH_STEP = Decimal("0.01"), Decimal("0.005")
 PRECISION = Decimal("0.000001")
 METHOD = ("反向 DCF：沿用随附 DCF 脚本的年末时点，从声明的基期现金按固定增速走完情景预测期，再接永续终值；"
-          "解出价格隐含的增速、历史增速须延续的年数和价格隐含的回报")
+          "解出价格隐含的增速、历史增速须延续的年数和价格隐含的回报；情景引用了 growth-runway 的增长区间时，"
+          "另写明隐含增速低于、落在还是高于该区间")
+RANGE_LABELS = {"below": "低于增长区间", "within": "在增长区间内", "above": "高于增长区间"}
 
 
 def normalize(value, scenarios):
@@ -117,8 +119,13 @@ def build(spec, valuation, quote, rate, classification):
         "share_count": _text(shares), "equity_adjustment": _text(adjustment), "tier": 1,
     }
     sources = [row["id"] for row in (rate, classification) if row]
+    growth_basis = scenario.get("growth_basis") or {}
+    growth_range = ({**growth_basis["range"], "memo_id": growth_basis["memo_id"], "case": growth_basis["case"]}
+                    if growth_basis.get("status") == "sourced" else None)
+    record["growth_range"] = growth_range
     if quote is None:
-        return {**record, "id": "X-" + digest({"spec": spec, "inputs": sources})[:16], "value": None,
+        return {**record, "id": "X-" + digest({"spec": spec, "inputs": sources, "range": growth_range})[:16],
+                "value": None, "range_position": None, "range_position_label": None,
                 "status": "price_unverified", "code": "price_unverified",
                 "reason": "没有已核实报价，未计算价格隐含的预期", "inputs": sources,
                 "available_at": max((row["available_at"] for row in (rate, classification) if row and row["available_at"]),
@@ -144,9 +151,16 @@ def build(spec, valuation, quote, rate, classification):
         status, code = "out_of_range", f"implied_growth_{growth}"
         reason = f"价格隐含的增速{'低于' if growth == 'below' else '高于'}求解区间 {GROWTH_RANGE[0]}–{GROWTH_RANGE[1]}"
     ids = [quote["id"], *sources]
+    position = None
+    if growth_range and status == "ok":
+        position = ("below" if growth < Decimal(growth_range["low"]) else
+                    "above" if growth > Decimal(growth_range["high"]) else "within")
+        reason += f"，{RANGE_LABELS[position]}（底稿 {growth_range['memo_id']}）"
     return {
-        **record, "id": "X-" + digest({"spec": spec, "inputs": ids, "price": quote["value"]})[:16],
+        **record, "id": "X-" + digest({"spec": spec, "inputs": ids, "price": quote["value"],
+                                       "range": growth_range})[:16],
         "value": _bound(growth), "status": status, "code": code, "reason": reason, "price": quote["value"],
+        "range_position": position, "range_position_label": RANGE_LABELS.get(position),
         "historical_growth": _text(historical), "historical_basis": history_basis,
         "growth_gap": _text(growth - historical) if historical is not None and not isinstance(growth, str) else None,
         "implied_years_at_historical_growth": duration,

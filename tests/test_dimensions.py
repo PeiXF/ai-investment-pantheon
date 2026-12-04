@@ -332,7 +332,8 @@ def test_codex_research_carries_segment_facts_and_renders_checked_share(tmp_path
         "status": "等待", "claims": [claim("share", segment["id"], total["id"], {row["id"]: row for row in facts})],
         "findings": [{"topic": "分部结构", "kind": "推断", "text": "控制器分部贡献了大部分营收。", "citations": [segment["id"]]},
                      {"topic": "申报", "kind": "披露", "text": "年报已入库。", "citations": [filing]}],
-        "next_evidence": ["核对服务分部的续约"], "business_check": None, "owner_earnings": None, "text_figures": [],
+        "next_evidence": ["核对服务分部的续约"], "business_check": None, "owner_earnings": None, "growth_runway": None,
+        "text_figures": [],
         "judgment": {"summary": "营收集中在控制器分部。", "confidence": "低", "thesis": None, "counterevidence": None,
                      "falsification": None, "priority_gap": None, "change": None},
     }

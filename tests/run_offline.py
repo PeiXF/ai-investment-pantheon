@@ -33,6 +33,7 @@ def sample_draft(prepared):
         "claims": [],
         "business_check": None,
         "owner_earnings": None,
+        "growth_runway": None,
         "text_figures": [],
         "judgment": {
             "summary": "资料有限", "confidence": "低", "thesis": None, "counterevidence": None,

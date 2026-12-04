@@ -929,6 +929,7 @@ def execute(args):
             return {"output": str(output), "basis": [row["role"] for row in draft["basis"]],
                     "scenarios": [item["name"] for item in draft["scenarios"]], "gaps": draft["template"]["gaps"],
                     "owner_earnings_candidate": any("cash_flow_candidates" in item for item in draft["scenarios"]),
+                    "growth_range": draft["template"]["growth_range"] is not None,
                     "next": f"填写假设后运行 codex-prepare {args.cik} --as-of {args.as_of} --scenarios {output}"}
         if args.command == "usage":
             return attempts_at(connection, limit=args.limit)

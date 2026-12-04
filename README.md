@@ -5,7 +5,7 @@
 <p align="center"><strong>Many perspectives. One evidence-driven investment process.</strong></p>
 <p align="center">An AI investment committee inspired by the published investment methods of Warren Buffett, Charlie Munger, and other great investors.<br>Grounded in SEC filings and reproducible financial analysis.</p>
 <p align="center">
-  <a href="CHANGELOG.md"><img alt="Version 2.5.0" src="https://img.shields.io/badge/Version-2.5.0-CFA15B"></a>
+  <a href="CHANGELOG.md"><img alt="Version 2.6.0" src="https://img.shields.io/badge/Version-2.6.0-CFA15B"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-142821"></a>
   <a href="#python-cli"><img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10%2B-CFA15B"></a>
   <a href="#codex-marketplace"><img alt="Codex" src="https://img.shields.io/badge/Codex-plugin-142821"></a>
@@ -93,13 +93,15 @@ The first uses the committee by default, the second selects one master, and the 
 | **Charlie Munger** | Circle of competence, inversion, incentives and misjudgment | Available |
 | **Howard Marks** | Second-level thinking, risk as permanent loss, asymmetry and the company's own cycle position | Available; joins the default committee when a verified quote is supplied |
 
-The masters draw on published investment methods; they are not the investors themselves. All masters can use three shared specialist skills:
+The masters draw on published investment methods; they are not the investors themselves. The masters load these shared specialist skills by research mode:
 
 | Skill | Responsibility |
 | :--- | :--- |
 | [`business-moat`](pantheon/skill_resources/specialists/) | Durability of competitive advantages and counterevidence |
 | [`financial-forensics`](pantheon/skill_resources/specialists/) | Earnings quality, normalized cash and obligations |
 | [`intrinsic-valuation`](pantheon/skill_resources/specialists/) | DCF, sensitivity and margin of safety |
+| [`market-expectations`](pantheon/skill_resources/specialists/) | What the price implies, against past growth and the growth range |
+| [`growth-runway`](pantheon/skill_resources/specialists/) | Where growth comes from, returns on reinvestment and three growth cases for valuation |
 
 [Master skills](pantheon/skill_resources/masters/) · [Committee workflow](docs/usage.md#投资委员会)
 

@@ -11,9 +11,9 @@ from ..edgar.facts import CAPEX_FORMULAS, CFO, compact_fact, context_key, facts_
 from ..edgar import dimensions
 from ..edgar.filing_text import DIMENSION_MODES, cached_excerpts
 from ..edgar.sec import EARNINGS_FORMS, PERIODIC_FORMS, cik_number, cutoff_time, is_earnings_announcement
-from ..finance import classification, cycle, expectations, owner_earnings
+from ..finance import classification, cycle, expectations, growth, owner_earnings, safety
 from ..finance.capital_review import build as build_capital_review
-from ..finance.valuation import attach_risk_free, plan, valuation_gaps
+from ..finance.valuation import attach_growth, attach_risk_free, plan, valuation_gaps
 from .. import masters
 from ..masters import DEFAULT_MASTER
 from ..skills import PLUGIN_VERSION
@@ -70,13 +70,19 @@ CLASSIFICATION_INSTRUCTIONS = """
 evidence.classification 的 K- 条目是程序按林奇六类给出的公司类别，可属多类，basis 写明每类的依据，thresholds 写明所用阈值。类别只决定适用的估值方法和研究重点，不是对企业好坏的判断；status 为 missing 时写明类别无法判断。资产型需要已核实报价，账面净资产只是资产价值的近似。
 """
 DISCOUNT_INSTRUCTIONS = """
-估值情景的 discount_rate_basis 说明折现率出处：sourced 表示折现率等于研究截止时点的 10 年期国债收益率（Y-）加情景文件写明来源的风险溢价；unsourced 和 risk_free_unavailable 表示出处缺失或无法核对，估值结论要写明这一限制。按 K- 类别选方法：稳定增长和快速增长型用 DCF，缓慢增长型另看零增长下的价值，困境反转型只给写明前提的情景价值，周期型和资产型的专门方法尚未接入。
+估值情景的 discount_rate_basis 说明折现率出处：sourced 表示折现率等于研究截止时点的 10 年期国债收益率（Y-）加情景文件写明来源的风险溢价；unsourced 和 risk_free_unavailable 表示出处缺失或无法核对，估值结论要写明这一限制。growth_basis 说明预测期增长的出处：sourced 表示情景引用了已保存底稿的增长区间（growth-runway 的交付），range 是三档增速，implied_growth 是现金路径隐含的年增速，已核对落在区间内；unsourced 表示增长没有出处，估值结论要写明这一限制。按 K- 类别选方法：稳定增长和快速增长型用 DCF，缓慢增长型另看零增长下的价值，困境反转型只给写明前提的情景价值，周期型的基期现金不高于 P- 的全周期正常化现金，资产型另看 S- 的净流动资产价值。
+"""
+SAFETY_INSTRUCTIONS = """
+evidence.safety 的 S- 条目是程序复算的财务安全指标：流动比率、营运资金与长期债务之比、利息保障倍数（history 列出各年，lowest 是其中最低值）、盈利稳定性（覆盖年数、亏损年份和最大同比降幅）、股息记录和净流动资产价值，有已核实报价时另有市值与净流动资产价值之比（三级证据）。reference 是格雷厄姆给防御型投资者的参照值，只用来提出问题，不作硬性规则；meets_reference 写明是否达到。XBRL 数据大约从 2009 年开始，连续性只覆盖记录里的年份。status 不是 ok 时写明缺什么，不推测。
+"""
+GROWTH_INSTRUCTIONS = """
+evidence.growth 的 G- 条目是程序复算的增长历史：收入复合增长（windows 列出最近 3 年、5 年，history 列出逐年增速），毛利率、营业利润率、研发费用率和销售管理费用率的逐年走势（change 是最近财年减首年），可持续增长代理（增量资本回报 × 再投资率，取自 R- 核查），快速增长和稳定增长型有已核实报价时另有 PEG（三级证据）。这些都是历史，不是预测。
 """
 EXPECTATIONS_INSTRUCTIONS = """
 evidence.expectations 的 X- 条目是程序复算的反向 DCF：value 是价格隐含的预测期年增速，historical_growth 是 K- 给出的历史复合增长，implied_years_at_historical_growth 是历史增速须延续的年数，implied_return_at_historical_growth 是历史增速延续时价格隐含的年回报，hurdle_rate 是情景折现率，sensitivity 是不同折现率和终值增速下的隐含增速。status 为 price_unverified 时价格结论写“价格未核实”。只把隐含预期与历史增长比较，判断预期偏高、合理、偏低或无法判断，并写明依据；不据此给内在价值。
 """
 CYCLE_INSTRUCTIONS = """
-evidence.cycle 的 P- 条目是程序复算的周期位置：最近一个财年的利润率和资产回报率处在公司自身最多十个连续财年区间的什么位置。range_position 为 0 表示历史最低、1 表示历史最高，position_label 是按 thresholds 给出的高位、中位、低位或无波动，low、high、history 列出各财年数值，income_tag 写明用的是营业利润还是税前利润。只比较公司自身历史，行业所处位置尚无同行数据。status 为 missing 时写明无法判断周期位置。
+evidence.cycle 的 P- 条目是程序复算的周期位置：最近一个财年的利润率和资产回报率处在公司自身最多十个连续财年区间的什么位置；kind 为 cycle_normalized 的一条是全周期正常化现金，即自身历史现金率的平均乘以最近财年收入，latest_cash 是最近财年实际现金。range_position 为 0 表示历史最低、1 表示历史最高，position_label 是按 thresholds 给出的高位、中位、低位或无波动，low、high、history 列出各财年数值，income_tag 写明用的是营业利润还是税前利润。只比较公司自身历史，行业所处位置尚无同行数据。status 为 missing 时写明无法判断周期位置。
 """
 COMMITTEE_INSTRUCTIONS = """
 你是投资委员会的一位委员，按本大师的方法独立撰写底稿。其他委员读同一份证据、各自成稿，最后由主席并列比较各份底稿的 status、judgment.confidence、judgment.summary、judgment.counterevidence 和 judgment.falsification，这几项要写清楚。按本方法得出自己的判断，不揣测或迎合其他委员的结论，也不打开其他委员的材料或底稿。
@@ -356,9 +362,11 @@ def _shared_evidence(connection, skills, cik, as_of, mode, spec):
             evidence[market.COLLECTION] = records
     quote = market.verified_quote(evidence)
     evidence["classification"] = [classification.classify(connection, cik, cutoff, quote=quote)]
+    evidence["safety"] = safety.measures(connection, cik, cutoff, quote=quote)
     if valuation:
         rate = market.usable_rate(evidence)
         attach_risk_free(valuation, rate)
+        attach_growth(valuation, connection, cik, cutoff)
         if outlook := valuation.get("expectations_spec"):
             evidence["expectations"] = [expectations.build(outlook, valuation, quote, rate,
                                                            evidence["classification"][0])]
@@ -383,6 +391,10 @@ def _method_instructions(skills, profile, mode, evidence, valuation, capital_rev
     if "proxy" in extras:
         instructions += "\n" + (PROXY_INSTRUCTIONS if "proxy" in profile.sources(mode) else SHARED_PROXY_NOTE)
     instructions += "\n" + CLASSIFICATION_INSTRUCTIONS
+    if evidence.get("safety"):
+        instructions += "\n" + SAFETY_INSTRUCTIONS
+    if evidence.get("growth"):
+        instructions += "\n" + GROWTH_INSTRUCTIONS
     if "market_status" in evidence:
         instructions += "\n" + market.INSTRUCTIONS
     if evidence.get("expectations"):
@@ -423,8 +435,14 @@ def build_panel(connection, skills, cik, as_of, mode, members, *, spec=None, acc
     profiles = [profile for profile in profiles if profile.key not in optional or not unmet(profile, evidence)]
     members = tuple(profile.key for profile in profiles)
     extras = masters.panel_sources(members, mode)
-    if "cycle" in extras:
-        evidence["cycle"] = cycle.positions(connection, cik, cutoff)
+    kinds = evidence["classification"][0]
+    # Cyclical companies get the cycle records for valuation even when no member asks for them.
+    if "cycle" in extras or "cyclical" in (kinds.get("value") or ()):
+        evidence["cycle"] = cycle.records(connection, cik, cutoff)
+    if "growth" in extras:
+        evidence["growth"] = growth.measures(connection, cik, cutoff, classification=kinds,
+                                             quote=market.verified_quote(evidence), capital_review=capital_review,
+                                             capital_checks=evidence.get("capital_checks", ()))
     prepared = {profile.key: _method_instructions(skills, profile, mode, evidence, valuation, capital_review, extras,
                                                   committee=committee) for profile in profiles}
     longest = max((instructions for _, instructions in prepared.values()), key=lambda text: len(text.encode()))
@@ -518,7 +536,8 @@ def memo_document(task, latest, changes, draft):
     for section in master.sections:
         if (result := sections[section.name]) is not None:
             gaps.extend(section.gaps(result))
-    gaps.extend(valuation_gaps(task.valuation, next(iter(task.evidence.get("classification", ())), None)))
+    gaps.extend(valuation_gaps(task.valuation, next(iter(task.evidence.get("classification", ())), None),
+                               task.evidence))
     document.update(business_check_quality=business, **sections,
                     quality={"status": "partial" if gaps else "ready", "issues": gaps})
     return {**document, "research_status": report.effective_status(document)}

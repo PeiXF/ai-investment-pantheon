@@ -13,7 +13,7 @@ from datetime import date
 from decimal import Decimal
 
 from ..common import digest
-from ..edgar.facts import compact_fact
+from ..edgar.facts import CAPEX_FORMULAS, CFO, compact_fact
 from .classification import annual_rows, consecutive, margin_source, revenue_series
 
 MAX_YEARS = 10
@@ -107,3 +107,54 @@ def _record(common, metric, label, series):
         "status": "ok", "code": "placed", "reason": reason, "inputs": ids,
         "available_at": max(row["available_at"] for row in inputs),
     }
+
+
+NORMALIZED_METHOD = (f"全周期正常化现金：公司自身最多 {MAX_YEARS} 个连续财年的（经营现金流 − 资本开支）÷ 收入取平均，乘以最近财年收入。"
+                     "口径为经营现金流减资本开支，未扣除债务本金变化，与 FCFF、FCFE 都不完全相同")
+
+
+def normalized_cash(connection, cik, cutoff):
+    """A P- record: the latest revenue at the company's average free-cash margin over its own cycle."""
+    annual, _ = annual_rows(connection, cik, cutoff)
+    revenue_tag, revenue = revenue_series(annual, MAX_YEARS)
+    ends = list(reversed(consecutive(revenue, MAX_YEARS)))
+    operating = annual.get(("us-gaap", CFO), {})
+    series = []
+    for end in ends:
+        capex = next((rows[end] for tag in CAPEX_FORMULAS if end in (rows := annual.get(("us-gaap", tag), {}))), None)
+        sales = Decimal(revenue[end]["value"])
+        if end not in operating or capex is None or Decimal(capex["value"]) < 0 or sales <= 0:
+            continue
+        cash = Decimal(operating[end]["value"]) - Decimal(capex["value"])
+        series.append((end, cash, cash / sales, [operating[end], capex, revenue[end]]))
+    record = {"label": "周期位置·全周期正常化现金", "kind": "cycle_normalized", "metric": "normalized_cash",
+              "unit": "USD", "method": NORMALIZED_METHOD, "fiscal_years": ends, "revenue_tag": revenue_tag, "tier": 1}
+    if len(series) < MIN_YEARS or series[-1][0] != ends[-1]:
+        reason = (f"有经营现金流和资本开支的连续财年不足 {MIN_YEARS} 年" if len(series) < MIN_YEARS
+                  else f"最近一个财年（截至 {ends[-1]}）缺少经营现金流或资本开支")
+        return {**record, "id": "P-" + digest({"cik": cik, "ends": ends, "metric": "normalized_cash"})[:16],
+                "value": None, "status": "missing", "code": "insufficient_history", "reason": reason + "，无法计算正常化现金",
+                "history": [], "inputs": [], "available_at": None}
+    inputs = [compact_fact(row) for *_, rows in series for row in rows]
+    ids = list(dict.fromkeys(row["id"] for row in inputs))
+    average = sum(margin for _, _, margin, _ in series) / len(series)
+    latest_end, latest_cash, latest_margin, _ = series[-1]
+    sales = Decimal(revenue[latest_end]["value"])
+    value = average * sales
+    million = Decimal(1_000_000)
+    return {
+        **record, "id": "P-" + digest({"cik": cik, "metric": "normalized_cash", "inputs": ids})[:16],
+        "value": format(value.quantize(Decimal("0.01")), "f"), "status": "ok", "code": "normalized",
+        "average_margin": _ratio(average), "latest_margin": _ratio(latest_margin),
+        "latest_cash": format(latest_cash, "f"), "latest_revenue": format(sales, "f"),
+        "history": [{"end": end, "cash": format(cash, "f"), "margin": _ratio(margin)} for end, cash, margin, _ in series],
+        "reason": (f"{series[0][0]} 至 {latest_end} 共 {len(series)} 个财年的现金率平均 {average * 100:.1f}%，按最近财年收入折合"
+                   f"正常化现金 {value / million:,.1f} 百万美元；最近财年实际 {latest_cash / million:,.1f} 百万美元"
+                   f"（现金率 {latest_margin * 100:.1f}%）"),
+        "inputs": ids, "available_at": max(row["available_at"] for row in inputs),
+    }
+
+
+def records(connection, cik, cutoff):
+    """Every P- record: the two cycle positions, then the full-cycle normalized cash."""
+    return [*positions(connection, cik, cutoff), normalized_cash(connection, cik, cutoff)]

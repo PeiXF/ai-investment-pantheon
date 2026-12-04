@@ -60,20 +60,22 @@ pantheon/skill_resources/
 │   ├── business-moat/
 │   ├── financial-forensics/
 │   ├── intrinsic-valuation/
-│   └── market-expectations/
+│   ├── market-expectations/
+│   └── growth-runway/
 └── reviewers/
     └── evidence-review/
 ```
 
 | Skill | 源目录 | 版本 | 职责 |
 | --- | --- | --- | --- |
-| `buffett-investing` | `masters/buffett/` | 0.4.4 | 研究流程、证据核验及底稿模板 |
+| `buffett-investing` | `masters/buffett/` | 0.4.5 | 研究流程、证据核验及底稿模板 |
 | `munger-investing` | `masters/munger/` | 0.1.1 | 能力圈与“太难”、反向检验、激励检验和误判自查 |
-| `marks-investing` | `masters/marks/` | 0.1 | 第二层思维与价格已反映的预期、风险即永久损失、上下行不对称和周期位置 |
-| `business-moat` | `specialists/business-moat/` | 0.2 | 护城河和反证 |
-| `financial-forensics` | `specialists/financial-forensics/` | 0.2 | 财务质量、正常化现金和义务 |
-| `intrinsic-valuation` | `specialists/intrinsic-valuation/` | 0.3 | DCF 方法、折现率出处、按公司类别选方法和独立计算脚本 |
-| `market-expectations` | `specialists/market-expectations/` | 0.1 | 读反向 DCF，比较价格隐含的预期与历史增长；只在有已核实报价时加载 |
+| `marks-investing` | `masters/marks/` | 0.1.1 | 第二层思维与价格已反映的预期、风险即永久损失、上下行不对称和周期位置 |
+| `business-moat` | `specialists/business-moat/` | 0.3 | 护城河和反证，不给增长率 |
+| `financial-forensics` | `specialists/financial-forensics/` | 0.3 | 财务质量、正常化现金和义务，以及财务安全指标（`S-`）和净流动资产价值 |
+| `intrinsic-valuation` | `specialists/intrinsic-valuation/` | 0.4 | DCF 方法、折现率和增长的出处、按公司类别选方法（周期型用全周期正常化现金，资产型另看净流动资产价值）和独立计算脚本 |
+| `market-expectations` | `specialists/market-expectations/` | 0.1.1 | 读反向 DCF，比较价格隐含的预期与历史增长和增长区间；只在有已核实报价时加载 |
+| `growth-runway` | `specialists/growth-runway/` | 0.1 | 读增长历史（`G-`），给增长来源、再投资回报、最先失效的条件和低、中、高三档增速 |
 | `evidence-review` | `reviewers/evidence-review/` | 0.1 | 逐条核对结论是否被所引证据支持，只在研究入口的复核步骤使用 |
 
 Skill 名称与源目录的对应关系由 `pantheon/skills.py` 的 `SOURCES` 按大师注册表生成，`scripts/build_codex_marketplace.py` 的 `METHODS` 另列一份，测试核对两者一致。安装后的插件仍把每个 Skill 平铺为 `skills/<Skill 名称>/`，`Skills` 同时支持这两种布局。构建只把 `specialists/` 下的专业 Skill 复制进各大师 Skill 的 `references/specialists/`，复核 Skill 不随大师分发。
@@ -84,16 +86,17 @@ Skill 名称与源目录的对应关系由 `pantheon/skills.py` 的 `SOURCES` �
 
 - SEC 取证、证据快照、筛查和估值复算。
 - 底稿的通用字段 `status`、`findings`、`next_evidence`、`judgment`、`claims`、`business_check` 和 `text_figures`，以及它们的校验和报告。
-- `business-moat`、`financial-forensics`、`intrinsic-valuation` 三个专业 Skill。
+- `business-moat`、`financial-forensics`、`intrinsic-valuation`、`market-expectations` 和 `growth-runway` 五个专业 Skill，由各大师按模式加载。
+- 每次研究都有的财务安全指标（`S-`，[`finance/safety.py`](../pantheon/finance/safety.py)）：流动比率、营运资金与长期债务之比、利息保障倍数、盈利稳定性、股息记录和净流动资产价值，有已核实报价时另有市值与净流动资产价值之比（三级，带报价的数据授权）。每条记录旁列格雷厄姆给防御型投资者的标准，只作参照，不作结论。
 
 每位大师在注册表中声明自己的部分：
 
 - `key` 和 `name`：命令中用的键名和显示名称。`key` 同时是 `masters/<key>/` 的目录名。
 - `skill`：主导研究的大师 Skill。
 - `modes`：支持的研究模式及每种模式加载的方法资源，可以包括专业 Skill。每位大师都须支持 `full`。
-- `evidence`：该大师在部分模式下额外采集的证据。目前支持 `proxy`，即最近一份最终代理声明（DEF 14A）中讲考核指标、长期与年度激励、持股与追回要求和关联交易的段落；芒格在 `financial` 和 `full` 模式使用。SEC 同步会登记 DEF 14A，但只有声明了 `proxy` 的大师才会下载、解析和引用它。另一项是 `cycle`，即 [`finance/cycle.py`](../pantheon/finance/cycle.py) 复算的周期位置（`P-`，一级）：最近一个财年的营业利润率（未申报营业利润时用税前利润率）和同一利润除以平均总资产的回报率，在公司自身最多十个连续财年区间中的位置，按区间三等分给出高位、中位、低位或无波动，连续财年不足五年时为 missing；马克斯在 `screen` 和 `full` 模式使用。周期位置只比较公司自身历史，可以引用但不算实质支持。
+- `evidence`：该大师在部分模式下额外采集的证据。目前支持 `proxy`，即最近一份最终代理声明（DEF 14A）中讲考核指标、长期与年度激励、持股与追回要求和关联交易的段落；芒格在 `financial` 和 `full` 模式使用。SEC 同步会登记 DEF 14A，但只有声明了 `proxy` 的大师才会下载、解析和引用它。另一项是 `cycle`，即 [`finance/cycle.py`](../pantheon/finance/cycle.py) 复算的周期位置（`P-`，一级）：最近一个财年的营业利润率（未申报营业利润时用税前利润率）和同一利润除以平均总资产的回报率，在公司自身最多十个连续财年区间中的位置，按区间三等分给出高位、中位、低位或无波动，连续财年不足五年时为 missing；马克斯在 `screen` 和 `full` 模式使用。周期位置只比较公司自身历史，可以引用但不算实质支持。同一组 `P-` 另有全周期正常化现金：最多十个连续财年（经营现金流 − 资本开支）÷ 收入的平均值乘以最近财年收入。公司归为周期型时，不论大师是否声明 `cycle`，材料都带这组记录供估值使用。第三项是 `growth`，即 [`finance/growth.py`](../pantheon/finance/growth.py) 复算的增长历史（`G-`，一级）：收入的复合增长和最近 3 年、5 年的增速，毛利率、营业利润率、研发费用率和销售管理费用率的走势，增量资本回报乘以再投资率的可持续增长代理，以及快速增长和稳定增长型在有已核实报价时的 PEG（三级）；巴菲特在 `full` 模式使用。`S-` 和 `G-` 同样可以引用但不算实质支持。
 - `requires`：该大师加入默认投资委员会前，本次证据须满足的条件，取自 [`research/conditions.py`](../pantheon/research/conditions.py) 的通用条件表，例如 `verified_quote`（有已核实报价）。条件不满足时该大师不进入默认委员会，`committee-prepare` 的结果在 `excluded` 中写明缺什么、怎样补齐；用户点名时仍可单独研究或用 `--members` 加入。同一张条件表也决定按证据加载的资源，例如有反向 DCF 时加载 `market-expectations`。
-- `sections`：该大师在通用字段之外要求的底稿专属字段。每项说明如何向模型提出要求、如何校验、缺失时记入哪些完成度缺口，以及在报告中如何显示。巴菲特的 `owner_earnings`（股东盈余）是带计算的专属字段。只需文字论证加证据引用的字段，可用 `qualitative_section` 直接声明，例如芒格的 `inversion`（反向检验）和 `incentives`（激励检验）。马克斯的 `priced_in`（价格已反映的预期）、`asymmetry`（上下行不对称）和 `cycle_position`（周期位置）由 [`research/marks.py`](../pantheon/research/marks.py) 校验：价格判断须引用已求解的 `X-` 反向 DCF，没有时填 null 并写价格未核实；不对称在没有已核实报价时只能是无法判断；周期位置须引用 `P-` 并与其位置一致。
+- `sections`：该大师在通用字段之外要求的底稿专属字段。每项说明如何向模型提出要求、如何校验、缺失时记入哪些完成度缺口，以及在报告中如何显示。巴菲特的 `owner_earnings`（股东盈余）是带计算的专属字段。只需文字论证加证据引用的字段，可用 `qualitative_section` 直接声明，例如芒格的 `inversion`（反向检验）和 `incentives`（激励检验）。马克斯的 `priced_in`（价格已反映的预期）、`asymmetry`（上下行不对称）和 `cycle_position`（周期位置）由 [`research/marks.py`](../pantheon/research/marks.py) 校验：价格判断须引用已求解的 `X-` 反向 DCF，没有时填 null 并写价格未核实；不对称在没有已核实报价时只能是无法判断；周期位置须引用 `P-` 并与其位置一致；有 status 为 ok 的 `S-` 时，不对称须至少引用一条。巴菲特的 `growth_runway`（增长区间）由 [`research/runway.py`](../pantheon/research/runway.py) 校验：低、中、高三档年增速在 -0.5 至 1 之间且依次不降，须引用 status 为 ok 的 `G-` 和至少一条实质证据。以后的估值情景在情景文件的 `growth_basis` 引用保存后的区间，程序核对现金路径隐含的年增速落在所选底稿的区间内。
 
 底稿、研究链、基线和监测待办都按大师分开保存。数据库第 7 版在 `research_attempt`、`memo` 和 `research_job` 中加入 `master` 列，升级前的研究记为巴菲特。命令行的 `codex-prepare`、`codex-validate`、`codex-save`、`show`、`memos`、`watch`、`screen-review` 和 `monitor` 支持 `--master`，省略时为巴菲特，原有用法和底稿格式不变。`pantheon masters` 列出已登记的大师。
 

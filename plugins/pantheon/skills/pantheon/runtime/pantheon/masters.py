@@ -11,18 +11,19 @@ from types import MappingProxyType
 from typing import Callable
 
 from .finance import owner_earnings
-from .research import marks
+from .research import marks, runway
 from .research.claims import validate_qualitative_text
 from .research.draft import DraftValidationError, evidence_ids
 
 RESEARCH_MODES = ("screen", "moat", "financial", "full")
 # Evidence beyond what every research mode collects. "proxy" adds the newest definitive proxy statement (DEF 14A):
 # executive pay design, performance metrics and related-person transactions. "cycle" adds where the latest margin and
-# return sit in the company's own history (P-).
-EVIDENCE_SOURCES = ("proxy", "cycle")
+# return sit in the company's own history and the full-cycle normalized cash (P-); cyclical companies get it too.
+# "growth" adds the growth history (G-) that growth-runway reads.
+EVIDENCE_SOURCES = ("proxy", "cycle", "growth")
 # market-expectations joins research only when a verified quote and an expectations block give it a reverse DCF.
-MOAT, FINANCE, VALUATION, EXPECTATIONS = SPECIALISTS = (
-    "business-moat", "financial-forensics", "intrinsic-valuation", "market-expectations")
+MOAT, FINANCE, VALUATION, EXPECTATIONS, GROWTH = SPECIALISTS = (
+    "business-moat", "financial-forensics", "intrinsic-valuation", "market-expectations", "growth-runway")
 
 
 def _no_gaps(result):
@@ -172,13 +173,17 @@ BUFFETT = Master(
                                   "assets/investment-memo.md", "assets/research-baseline.md"),
             MOAT: ("references/moat-evidence.md", "assets/moat-handoff.md"),
             FINANCE: ("references/financial-review.md", "assets/valuation-handoff.md"),
+            GROWTH: ("references/runway.md", "assets/growth-handoff.md"),
         },
     }),
     sections=(
         Section("owner_earnings", "股东盈余", OWNER_EARNINGS_INSTRUCTIONS, owner_earnings.calculate,
                 modes=frozenset({"financial", "full"}), gaps=_owner_earnings_gaps, render=owner_earnings.render_lines,
                 statements=_owner_earnings_statements),
+        Section("growth_runway", runway.TITLE, runway.INSTRUCTIONS, runway.check, modes=frozenset({"full"}),
+                gaps=runway.gaps, render=runway.render, statements=runway.statements),
     ),
+    evidence=(("growth", ("full",)),),
 )
 
 MUNGER = Master(

@@ -64,7 +64,7 @@ def test_plugin_agent_skill_runs_from_a_copied_directory(tmp_path, monkeypatch):
             {"topic": "商业机制", "kind": "缺口", "text": "待补经营资料。", "citations": []},
         ],
         "next_evidence": ["核对正式披露"],
-        "claims": [], "business_check": None, "owner_earnings": None,
+        "claims": [], "business_check": None, "owner_earnings": None, "growth_runway": None,
         "judgment": {"summary": "资料有限", "confidence": "低", "thesis": None, "counterevidence": None,
                      "falsification": None, "priority_gap": None, "change": None},
     }
