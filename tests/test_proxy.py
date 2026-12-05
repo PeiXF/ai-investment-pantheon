@@ -80,7 +80,8 @@ def test_munger_cites_the_proxy_and_buffett_does_not(tmp_path, capsys):
     fixture = fixture_with_proxy(tmp_path)
     client = SecFixture(fixture)
     skills = Skills()
-    assert dict(MASTERS["munger"].evidence) == {"proxy": ("financial", "full")} and not MASTERS["buffett"].evidence
+    assert dict(MASTERS["munger"].evidence) == {"proxy": ("financial", "full")}
+    assert dict(MASTERS["buffett"].evidence) == {"growth": ("full",)}
     with database(tmp_path / "research.sqlite3") as connection:
         sync(connection, client, CIK)
         stored = connection.execute("SELECT form, period_end FROM filing WHERE accession=?", (PROXY,)).fetchone()
@@ -100,7 +101,7 @@ def test_munger_cites_the_proxy_and_buffett_does_not(tmp_path, capsys):
         assert codex.prepare(connection, skills, CIK, AS_OF, "screen", master="munger")["research"]["evidence"][
             "passages"] == []
 
-        draft = {key: value for key, value in sample_draft(munger).items() if key != "owner_earnings"}
+        draft = {key: value for key, value in sample_draft(munger).items() if key not in ("owner_earnings", "growth_runway")}
         cited = next(row for row in proxy if "performance share units" in row["text"])
         incentives = {"text": "长期激励按投入资本回报和相对股东回报授予，方向与每股长期价值一致。", "citations": [cited["id"]]}
         codex.save(connection, skills, CIK, AS_OF, "financial", munger["research_key"],

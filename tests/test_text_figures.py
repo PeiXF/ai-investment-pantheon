@@ -165,7 +165,7 @@ def test_codex_memo_renders_figures_from_filing_prose(tmp_path, monkeypatch, cap
                      "counterevidence": None, "falsification": None,
                      "priority_gap": {"evidence": "主要客户合同条款", "reason": "决定营收集中是否会转为议价压力"},
                      "change": None},
-        "claims": [], "business_check": None, "owner_earnings": None,
+        "claims": [], "business_check": None, "owner_earnings": None, "growth_runway": None,
         "text_figures": [figure(evidence_id=concentration["id"]),
                          figure(evidence_id=concentration["id"], subject="经营现金流", quote=signed_quote,
                                 value="-2", unit="USD", scale="billion")],

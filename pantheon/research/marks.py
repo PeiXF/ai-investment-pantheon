@@ -1,7 +1,8 @@
 """The draft sections Howard Marks's method adds: what the price has priced in, the asymmetry of outcomes and where
 the company stands in its cycle.
 
-Python checks what each section may rest on. A judgment of the price needs a reverse DCF solved from a verified quote
+Python checks what each section may rest on. The asymmetry cites the S- financial safety measures whenever they are
+available, because whether a company survives the bad case is the first half of the downside. A judgment of the price needs a reverse DCF solved from a verified quote
 (X-); without one, priced_in is null, the report says the price is unverified, and the asymmetry stays undecided. The
 cycle position cites a placed P- record and must agree with the position of one it cites. Every section also cites
 financial observations, calculations or filing text, because the derived records only summarize them.
@@ -18,15 +19,16 @@ UNDECIDED = "无法判断"
 
 PRICED_IN_INSTRUCTIONS = """priced_in 回答：价格已经反映了什么预期，与证据相比偏乐观还是偏悲观。格式为 {"text": "价格隐含的预期与证据的对照", "verdict": "过度乐观、大致合理、过度悲观或无法判断", "citations": ["实际证据 ID"]}。citations 须含 evidence.expectations 中 status 为 ok 的 X- 反向 DCF，并至少引用一条财务观察、计算或正文证据作对照。没有已核实报价或反向 DCF 时填 null，报告写价格未核实，底稿完成度为证据有限。
 """
-ASYMMETRY_INSTRUCTIONS = """asymmetry 回答：最可能的下行路径和损失来源是什么，上行来自哪里，两边是否不对称。格式为 {"downside": "最可能的永久损失路径及来源", "upside": "上行来源", "verdict": "有利、大致对称、不利或无法判断", "citations": ["实际证据 ID"]}。有利指下行有限而上行可观。至少引用一条财务观察、计算或正文证据，例如负债、利息、现金流、估值情景所依据的数据和风险因素。没有已核实报价时无法判断上下行相对价格是否不对称，verdict 填无法判断。证据不足时填 null，并在首要缺口说明需要补查的资料。
+ASYMMETRY_INSTRUCTIONS = """asymmetry 回答：最可能的下行路径和损失来源是什么，上行来自哪里，两边是否不对称。格式为 {"downside": "最可能的永久损失路径及来源", "upside": "上行来源", "verdict": "有利、大致对称、不利或无法判断", "citations": ["实际证据 ID"]}。有利指下行有限而上行可观。evidence.safety 有 status 为 ok 的 S- 财务安全指标时，citations 须至少引用一条，作为企业能否撑过坏情况的依据；另至少引用一条财务观察、计算或正文证据，例如风险因素、债务到期和现金流。没有已核实报价时无法判断上下行相对价格是否不对称，verdict 填无法判断。证据不足时填 null，并在首要缺口说明需要补查的资料。
 """
-CYCLE_INSTRUCTIONS = """cycle_position 回答：公司的利润率和回报率处在自身历史区间的什么位置，这对判断意味着什么。格式为 {"text": "所处位置及其含义", "position": "高位、中位、低位、无波动或无法判断", "citations": ["实际证据 ID"]}。citations 须含 evidence.cycle 中 status 为 ok 的 P- 条目，并至少引用一条财务观察、计算或正文证据说明原因；position 须与所引某条 P- 的 position_label 一致，两条 P- 位置不同时写明取哪条及理由。行业所处位置尚无同行数据，text 写“行业位置待补”。没有 status 为 ok 的 P- 时填 null。
+CYCLE_INSTRUCTIONS = """cycle_position 回答：公司的利润率和回报率处在自身历史区间的什么位置，这对判断意味着什么。格式为 {"text": "所处位置及其含义", "position": "高位、中位、低位、无波动或无法判断", "citations": ["实际证据 ID"]}。citations 须含 evidence.cycle 中 kind 为 cycle_position、status 为 ok 的 P- 条目，并至少引用一条财务观察、计算或正文证据说明原因；position 须与所引某条周期位置的 position_label 一致，两条位置不同时写明取哪条及理由。全周期正常化现金（kind 为 cycle_normalized）可一并引用，它不带位置。行业所处位置尚无同行数据，text 写“行业位置待补”。没有 status 为 ok 的 P- 时填 null。
 """
 
 
-def _usable(evidence_by_id, prefix):
+def _usable(evidence_by_id, prefix, kind=None):
     return {key for key, row in evidence_by_id.items()
-            if key.startswith(prefix) and row.get("status") == "ok" and not row.get("ambiguous")}
+            if key.startswith(prefix) and row.get("status") == "ok" and not row.get("ambiguous")
+            and (kind is None or row.get("kind") == kind)}
 
 
 def _verified_quote(evidence_by_id):
@@ -90,13 +92,15 @@ def check_asymmetry(value, evidence_by_id):
         raise DraftValidationError.at("verdict", f"verdict 只接受{'、'.join(ASYMMETRY)}", ids)
     if value["verdict"] != UNDECIDED and not _verified_quote(evidence_by_id):
         raise DraftValidationError.at("verdict", "没有已核实报价时无法判断上下行相对价格是否不对称，verdict 填无法判断", ids)
-    citations = _citations(value, evidence_by_id, "上下行不对称", ids)
+    safety = _usable(evidence_by_id, "S-")
+    citations = _citations(value, evidence_by_id, "上下行不对称", ids, required=safety or None,
+                           label="status 为 ok 的 S- 财务安全指标")
     return {"status": "ready", "downside": value["downside"], "upside": value["upside"], "verdict": value["verdict"],
             "citations": citations}
 
 
 def check_cycle_position(value, evidence_by_id):
-    placed = _usable(evidence_by_id, "P-")
+    placed = _usable(evidence_by_id, "P-", "cycle_position")
     if value is None:
         return {"status": "missing" if placed else "unavailable"}
     if not placed:

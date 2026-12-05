@@ -133,8 +133,8 @@ def test_a_verified_quote_brings_marks_into_the_default_committee(db):
     assert result["members"] == ["buffett", "munger", "marks"] and "excluded" not in result
     marks = result["materials"]["marks"]
     assert marks["skills"] == ["marks-investing", "intrinsic-valuation", "market-expectations"]
-    # The fixture company has a single 10-K, so its cycle position cannot be placed.
-    assert [row["status"] for row in marks["research"]["evidence"]["cycle"]] == ["missing", "missing"]
+    # The fixture company has a single 10-K, so neither its cycle position nor its normalized cash can be placed.
+    assert [row["status"] for row in marks["research"]["evidence"]["cycle"]] == ["missing", "missing", "missing"]
 
 
 # Marks's sections -----------------------------------------------------------------------------------------------
@@ -192,7 +192,8 @@ def test_marks_researches_with_the_cycle_and_his_three_sections(history):
     instructions = prepared["instructions"]
     assert "必须提交 business_check、priced_in、asymmetry 和 cycle_position 四个字段" in instructions
     assert "evidence.cycle" in instructions and "## marks-investing/references/cycles.md" in instructions
-    margin, returns = prepared["research"]["evidence"]["cycle"]
+    margin, returns, normalized = prepared["research"]["evidence"]["cycle"]
+    assert normalized["kind"] == "cycle_normalized" and normalized["id"].startswith("P-")
     # 2023: 200 of 800 is the highest margin in six years.
     assert margin["status"] == "ok" and margin["position_label"] == "高位" and margin["value"] == "0.250000"
     assert returns["status"] == "ok" and returns["position_label"] == "高位"

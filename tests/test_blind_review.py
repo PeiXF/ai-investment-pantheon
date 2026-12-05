@@ -39,7 +39,7 @@ def test_wrong_metric_and_unsupported_action_veto_a_polished_false_positive():
     ]
 
     scored = score_pair(packet, grades)
-    assert scored["candidates"][error_label]["total"] == 8
+    assert scored["candidates"][error_label]["total"] == 10
     assert scored["candidates"][error_label]["passed"] is False
     assert all("version" not in row for row in scored["candidates"].values())
     details = reveal(scored, key)["candidates"]
@@ -54,7 +54,7 @@ def test_each_criterion_has_a_floor_and_high_scores_require_packet_evidence():
     rating = grades["candidates"]["A"]["scores"]["disconfirming_evidence"]
     rating.update(points=0, reason="遗漏已验证的丢单反证。", evidence=["S-COMPETITION"])
     result = score_pair(packet, grades)["candidates"]["A"]
-    assert result["total"] == 6 and not result["passed"]
+    assert result["total"] == 8 and not result["passed"]
 
     rating.update(points=2, evidence=[])
     with pytest.raises(ValueError, match="固定证据包"):
@@ -133,7 +133,7 @@ def test_munger_pairs_are_graded_on_inversion_and_incentives():
     assert list(criteria) == ["business_mechanism", "disconfirming_evidence", "inversion", "incentives", "action"]
     assert {"unsupported_inversion", "unsupported_incentives"} <= set(errors)
     assert "unsupported_owner_earnings" not in errors
-    assert (pass_mark(len(CRITERIA)), pass_mark(len(criteria))) == (6, 8)
+    assert (pass_mark(len(CRITERIA)), pass_mark(len(criteria))) == (8, 8)
 
     grades = grades_for(packet, criteria)
     scored = score_pair(packet, grades)

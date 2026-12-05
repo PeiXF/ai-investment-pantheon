@@ -15,6 +15,7 @@ from .claims import render_claim
 from .draft import DraftValidationError, evidence_ids
 from .evidence import TIER_LABELS, records, tier
 from .market import render_lines as market_report
+from .runway import CASES as GROWTH_CASES
 from .text_figures import render_figure
 
 
@@ -24,9 +25,9 @@ DISCOUNT_BASIS_LABELS = {"sourced": "已核对：10 年期国债收益率加写�
                          "risk_free_unavailable": "缺少可用的国债收益率，出处无法核对"}
 MODE_LABELS = {"screen": "初筛", "moat": "护城河", "financial": "财务核查", "full": "完整研究"}
 SUBSTANTIVE_COLLECTIONS = ("facts", "calculations", "passages", "capital_checks", "segment_facts")
-# Collections a report can cite. Quotes, yields, the company class, the reverse DCF and the cycle position are citable
-# but never substantive support on their own.
-DERIVED_COLLECTIONS = ("classification", "expectations", "cycle")
+# Collections a report can cite. Quotes, yields, the company class, the reverse DCF, the cycle position, the financial
+# safety measures and the growth history are citable but never substantive support on their own.
+DERIVED_COLLECTIONS = ("classification", "expectations", "cycle", "safety", "growth")
 CITED_COLLECTIONS = (*SUBSTANTIVE_COLLECTIONS, "filings", "market", *DERIVED_COLLECTIONS)
 LINKED_HOSTS = {"www.sec.gov", "data.sec.gov", "sec.gov", "home.treasury.gov"}
 
@@ -125,9 +126,10 @@ def assess(draft, snapshot, mode, *, baseline_id=None, changed_ids=(), verified_
 
 
 def derived_ids(snapshot):
-    """A company class that could be formed, a reverse DCF solved from a verified price and a placed cycle position."""
+    """A company class that could be formed, and the reverse DCF, cycle, safety and growth records that were calculated."""
     return ({row["id"] for row in snapshot.get("classification", ()) if row["status"] != "missing"}
-            | {row["id"] for kind in ("expectations", "cycle") for row in snapshot.get(kind, ()) if row["status"] == "ok"})
+            | {row["id"] for kind in ("expectations", "cycle", "safety", "growth") for row in snapshot.get(kind, ())
+               if row["status"] == "ok"})
 
 
 def _percent(value, digits=1):
@@ -157,6 +159,39 @@ def cycle_lines(records, evidence):
     return lines
 
 
+def _measure_lines(records, evidence):
+    return [f"- **{_text(record['label'].split('·', 1)[-1])}** " + _cited(f"{record['reason']}。", [record["id"]], evidence)
+            for record in records]
+
+
+def safety_lines(records, evidence):
+    """Graham's measures of financial safety; his figures for the defensive investor are shown only for reference."""
+    lines = []
+    for line, record in zip(_measure_lines(records, evidence), records):
+        reference = record.get("reference")
+        if record["status"] == "ok" and reference and "meets_reference" in record:
+            line += " " + _text(f"参照：{reference['text']}，{'达到' if record['meets_reference'] else '未达到'}。")
+        lines.append(line)
+    if sources := sorted({record["reference"]["source"] for record in records if record.get("reference")}):
+        lines.append(_text(f"参照取自 {'；'.join(sources)}，只作对照，不作结论。"))
+    return lines
+
+
+def growth_lines(records, evidence):
+    """The company's own growth history; it is a record of the past, not a forecast."""
+    return [*_measure_lines(records, evidence), _text("以上是历史，不是预测；预测期增长取自增长区间。")]
+
+
+def growth_basis_line(basis):
+    """Where a valuation scenario's forecast growth comes from."""
+    if basis.get("status") != "sourced":
+        return _text("增长出处：没有取自 growth-runway 的增长区间")
+    span = basis["range"]
+    return _text(f"增长出处：底稿 #{basis['memo_id']} 的增长区间 {_percent(span['low'])}–{_percent(span['high'])}，"
+                 f"选{GROWTH_CASES[basis['case']]} {_percent(basis['case_rate'])}；现金路径隐含年增速 "
+                 f"{_percent(basis['implied_growth'], 2)}（{basis['forecast_years']} 年）")
+
+
 def expectation_lines(record, evidence):
     """What the verified price implies under the named scenario's discount and terminal growth."""
     if record["status"] == "price_unverified":
@@ -176,6 +211,10 @@ def expectation_lines(record, evidence):
         gap = f"，价格隐含的增速比它{'高' if Decimal(record['growth_gap']) >= 0 else '低'} " \
               f"{abs(Decimal(record['growth_gap'])) * 100:.1f} 个百分点" if record["growth_gap"] is not None else ""
         lines.append(_text(f"- 历史增长 {_percent(record['historical_growth'])}（{record['historical_basis']}）{gap}"))
+    if span := record.get("growth_range"):
+        position = f"，价格隐含的增速{record['range_position_label']}" if record.get("range_position_label") else ""
+        lines.append(_text(f"- 增长区间：底稿 #{span['memo_id']} 低档 {_percent(span['low'])}、中档 {_percent(span['mid'])}、"
+                           f"高档 {_percent(span['high'])}{position}"))
     lines.append(_text(f"- 持续期：{record['implied_years_note']}"))
     offered = record["implied_return_at_historical_growth"]
     if offered in ("below", "above"):
@@ -501,6 +540,10 @@ def render(document):
         _section(lines, "市场隐含预期", *expectation_lines(record, evidence))
     if records := snapshot.get("cycle"):
         _section(lines, "公司自身的周期位置", *cycle_lines(records, evidence))
+    if records := snapshot.get("safety"):
+        _section(lines, "财务安全", *safety_lines(records, evidence))
+    if records := snapshot.get("growth"):
+        _section(lines, "增长历史", *growth_lines(records, evidence))
     if valuation_status := document.get("valuation_status"):
         valuation = document.get("valuation") or {}
         if price_assessment := valuation.get("price_assessment"):
@@ -519,6 +562,8 @@ def render(document):
             if terminal is not None:
                 value += f" · 终值占现值 {Decimal(terminal):.1%}"
             scenarios.append(f"- {_text(item['name'])} · {value}")
+            if "growth_basis" in item:
+                scenarios.append(f"  - {growth_basis_line(item['growth_basis'])}")
             if "comparison_price" in item.get("inputs", {}):
                 price = Decimal(str(item["inputs"]["comparison_price"]))
                 scenarios.append(f"  - 比较价 {price:.2f} {currency} · {_text(item.get('comparison_price_as_of') or '')}")

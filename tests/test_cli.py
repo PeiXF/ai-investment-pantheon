@@ -199,9 +199,9 @@ def test_codex_entrypoint_without_api_dependencies(tmp_path):
     assert first["skills"] == ["buffett-investing", "financial-forensics", "intrinsic-valuation"]
     assert first["research"]["valuation"]["scenarios"][0]["result"]["value_per_share"] == "35.383492"
     draft = sample_draft(first)
-    prior_schema = {key: value for key, value in draft.items() if key not in {"business_check", "owner_earnings"}}
+    prior_schema = {key: value for key, value in draft.items() if key not in {"business_check", "owner_earnings", "growth_runway"}}
     cli("codex-save", *request, "--research-key", first["research_key"], draft=prior_schema,
-        error="business_check 和 owner_earnings")
+        error="business_check、owner_earnings 和 growth_runway")
     invalid = {**draft, "findings": [dict(draft["findings"][0], citations=["forged"]), draft["findings"][1]]}
     cli("codex-save", *request, "--research-key", first["research_key"], draft=invalid, error="无效证据引用")
     real_id = next(row["id"] for row in first["research"]["evidence"]["facts"] if row["unit"] == "USD")

@@ -31,7 +31,7 @@ PANEL = ("buffett", "munger")
 def member_draft(material, *, argued=False):
     """A draft that passes the checks; an argued draft holds a thesis and a falsification condition, so a memo with
     limited evidence keeps its 等待 status instead of becoming 无法判断."""
-    draft = {key: value for key, value in sample_draft(material).items() if key != "owner_earnings"}
+    draft = {key: value for key, value in sample_draft(material).items() if key not in ("owner_earnings", "growth_runway")}
     draft.update({section.name: None for section in masters.get(material["master"]).sections})
     if argued:
         evidence = material["research"]["evidence"]
@@ -97,7 +97,7 @@ def test_members_share_one_evidence_package(tmp_path, proxy_fixture):
     assert "inversion 回答" in munger.instructions and "owner_earnings 在有证据时" not in munger.instructions
     for key, task in tasks.items():
         assert task.settings["master"] == key and task.settings["backend"] == "committee"
-        assert task.settings["committee"] == list(PANEL) and task.settings["evidence_sources"] == ["proxy"]
+        assert task.settings["committee"] == list(PANEL) and task.settings["evidence_sources"] == ["proxy", "growth"]
     assert solo.settings["backend"] == "codex" and "committee" not in solo.settings
     assert buffett.fingerprint != munger.fingerprint != solo.fingerprint
 

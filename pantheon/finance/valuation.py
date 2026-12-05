@@ -2,14 +2,19 @@ import hashlib
 import json
 import subprocess
 import sys
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, localcontext
 
 from ..edgar.facts import CFO
 from . import expectations as reverse_dcf
 from .price_priority import QUOTE_FIELDS, assess as assess_priority, normalize_priority, normalize_quote
 from .scenario_template import missing_fields
 from ..edgar.sec import cutoff_time
+from ..research import runway
 from ..skills import DCF_SCRIPT, VALUATION
+
+GROWTH_FIELDS = {"memo_id", "case", "base_cash_flow"}
+# Scenario cash flows are typed by hand and rounded, so their growth may stray this far outside the range.
+GROWTH_TOLERANCE = Decimal("0.0005")
 
 
 def scenario_json(value):
@@ -163,10 +168,69 @@ def attach_risk_free(valuation, rate):
                                        "risk_free_id": rate["id"]}
 
 
-def valuation_gaps(valuation, classification):
+def _growth_basis(value, name):
+    """The saved growth range a scenario's forecast growth is taken from; the memo is resolved later."""
+    if value is None:
+        return {"status": "unsourced"}
+    if not isinstance(value, dict) or value.keys() != GROWTH_FIELDS:
+        raise ValueError(f"情景「{name}」的 growth_basis 需要 memo_id、case 和 base_cash_flow")
+    memo_id = value["memo_id"]
+    if isinstance(memo_id, bool) or not isinstance(memo_id, int) or memo_id <= 0:
+        raise ValueError(f"情景「{name}」的 growth_basis.memo_id 须为已保存底稿的编号")
+    if value["case"] not in runway.CASES:
+        raise ValueError(f"情景「{name}」的 growth_basis.case 只接受 {'、'.join(runway.CASES)}")
+    try:
+        base = Decimal(str(value["base_cash_flow"]))
+    except InvalidOperation:
+        base = None
+    if base is None or not base.is_finite() or base <= 0 or isinstance(value["base_cash_flow"], bool):
+        raise ValueError(f"情景「{name}」的 growth_basis.base_cash_flow 须为正的十进制金额，即预测期第一年之前的基期现金")
+    return {"status": "declared", "memo_id": memo_id, "case": value["case"], "base_cash_flow": format(base, "f")}
+
+
+def attach_growth(valuation, connection, cik, cutoff):
+    """Check each scenario's forecast growth against the growth range of the saved memo it names (growth_runway)."""
+    for item in valuation["scenarios"]:
+        basis, name = item["growth_basis"], item["name"]
+        if basis["status"] == "unsourced":
+            continue
+        row = connection.execute("SELECT * FROM memo WHERE id = ?", (basis["memo_id"],)).fetchone()
+        if row is None or row["cik"] != cik:
+            raise ValueError(f"情景「{name}」的 growth_basis.memo_id {basis['memo_id']} 不是这家公司已保存的底稿")
+        if row["as_of"] > cutoff:
+            raise ValueError(f"情景「{name}」引用的底稿 {row['id']} 研究截止晚于本次研究，不能使用")
+        document = json.loads(row["document"])
+        span = runway.ranges(document)
+        if span is None:
+            raise ValueError(f"情景「{name}」引用的底稿 {row['id']} 没有通过校验的增长区间（growth_runway）")
+        flows = [Decimal(str(value)) for value in item["inputs"]["annual_cash_flows"]]
+        base = Decimal(basis["base_cash_flow"])
+        if flows[-1] <= 0:
+            raise ValueError(f"情景「{name}」的预测期末年现金不为正，无法与增长区间比较")
+        with localcontext() as context:
+            context.prec = 50
+            implied = (flows[-1] / base) ** (Decimal(1) / len(flows)) - 1
+        low, high = Decimal(span["low"]), Decimal(span["high"])
+        if not low - GROWTH_TOLERANCE <= implied <= high + GROWTH_TOLERANCE:
+            raise ValueError(f"情景「{name}」的预测期现金年增速 {implied * 100:.2f}% 不在底稿 {row['id']} 的增长区间 "
+                             f"{low * 100:.2f}%–{high * 100:.2f}% 内")
+        settings = document.get("settings") or {}
+        item["growth_basis"] = {**basis, "status": "sourced", "memo_as_of": row["as_of"],
+                                "memo_master": settings.get("master"), "memo_mode": row["mode"], "range": span,
+                                "case_rate": span[basis["case"]], "forecast_years": len(flows),
+                                "implied_growth": format(implied.quantize(Decimal("0.000001")), "f")}
+
+
+def _ready(records, kind=None):
+    return next((row for row in records or () if row.get("status") == "ok" and (kind is None or row.get("kind") == kind)),
+                None)
+
+
+def valuation_gaps(valuation, classification, evidence=None):
     """What keeps a valuation from being sourced and fit for the company's category."""
     if not valuation:
         return []
+    evidence = evidence or {}
     gaps = []
     for item in valuation["scenarios"]:
         status = item.get("discount_rate_basis", {}).get("status")
@@ -174,11 +238,27 @@ def valuation_gaps(valuation, classification):
             gaps.append(f"情景「{item['name']}」的折现率没有出处：应为研究截止时点的 10 年期国债收益率加情景文件写明来源的风险溢价")
         elif status == "risk_free_unavailable":
             gaps.append(f"情景「{item['name']}」缺少研究截止时点可用的 10 年期国债收益率，折现率出处无法核对")
+        if item.get("growth_basis", {}).get("status", "unsourced") == "unsourced":
+            gaps.append(f"情景「{item['name']}」的预测期增长没有取自 growth-runway 的增长区间：在情景文件写 growth_basis，"
+                        "引用已保存底稿的增长区间")
     classes = set((classification or {}).get("value") or ())
-    for key, text in (("cyclical", "周期型公司须按全周期正常化现金估值，该方法尚未接入"),
-                      ("asset_play", "资产型公司须加做资产价值估值，净流动资产价值尚未接入")):
-        if key in classes:
-            gaps.append(f"{text}，DCF 结果只作指定情景参考")
+    if "cyclical" in classes:
+        normalized = _ready(evidence.get("cycle"), "cycle_normalized")
+        if normalized is None:
+            gaps.append("周期型公司须按全周期正常化现金估值，缺少正常化现金计算（P-），DCF 结果只作指定情景参考")
+        for item in valuation["scenarios"] if normalized else ():
+            base = item.get("growth_basis", {}).get("base_cash_flow")
+            if base is None:
+                gaps.append(f"情景「{item['name']}」须在 growth_basis 写明基期现金，周期型公司的基期现金不能高于全周期正常化现金")
+            elif Decimal(base) > Decimal(normalized["value"]):
+                gaps.append(f"情景「{item['name']}」的基期现金高于全周期正常化现金（{normalized['id']}），"
+                            "周期型公司的估值不能以高位现金为常态")
+    if "asset_play" in classes:
+        ncav = next((row for row in evidence.get("safety") or () if row["metric"] == "ncav"), None)
+        if ncav is None:
+            gaps.append("资产型公司须加做资产价值估值，缺少净流动资产价值（S-）")
+        elif ncav["status"] != "ok":
+            gaps.append(f"资产型公司须加做资产价值估值，净流动资产价值无法计算：{ncav['reason']}")
     return gaps
 
 
@@ -228,13 +308,14 @@ def plan(skills, spec, evidence, resolve_basis, cutoff, *, cik=None, tickers=())
                 raise ValueError("比较价格需要时点，且不得晚于研究截止时间")
         seen.add(name)
         basis_note = _discount_basis(item.get("discount_rate_basis"), name)
+        growth_note = _growth_basis(item.get("growth_basis"), name)
         evaluated = calculate(skills, calc)
         if priority_case and Decimal(str(evaluated["inputs"]["share_count"])) not in share_counts:
             raise ValueError("保守与下行情景的股数都需要对应已核对的时点普通股数")
         entries.append({"name": name, "assumptions": assumptions,
                         "comparison_price_source": price_source, "comparison_price_as_of": price_as_of,
                         "price_stress": price_stress(skills, calc, evaluated, joint=priority_case),
-                        "discount_rate_basis": basis_note, **evaluated})
+                        "discount_rate_basis": basis_note, "growth_basis": growth_note, **evaluated})
     if not priority_names <= seen:
         raise ValueError("深研报价需要指定已经提交的保守与下行情景")
     result = {"currency": "USD", "basis": basis, "scenarios": entries}

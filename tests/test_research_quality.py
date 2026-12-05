@@ -69,6 +69,10 @@ def seed_archives(tmp_path):
     return initial, revised
 
 
+# The fixture files a single 10-K, so there are too few years for a growth history and the full memo stays partial.
+NO_GROWTH_HISTORY = {"status": "partial", "issues": ["缺少增长历史计算（G-），无法给出增长区间"]}
+
+
 def value_claim(observation):
     return {
         "operation": "value", "evidence_id": observation["id"], "metric": observation["tag"],
@@ -150,6 +154,7 @@ def test_codex_cli_research_quality_through_disclosure_update(tmp_path, monkeypa
             "working_capital": {"normal": "1000000", "low": "3000000", "rationale": "围绕披露的营运资金变动设定两档情景。",
                                 "citations": [latest_annual("IncreaseDecreaseInOperatingCapital")]},
         },
+        "growth_runway": None,
         "next_evidence": ["补查新增项目中标率与现有支持续订。"],
         "judgment": {
             "summary": "现有装机支撑服务续订，新项目增长更受竞争影响。",
@@ -170,7 +175,7 @@ def test_codex_cli_research_quality_through_disclosure_update(tmp_path, monkeypa
     cli(*save_initial, draft=mislabeled, error_message="无效证据引用")
     assert cli("memos", "--codex") == []
     first = cli(*save_initial, draft=draft)
-    assert first["quality"] == {"status": "ready", "issues": []}
+    assert first["quality"] == NO_GROWTH_HISTORY
     opened = cli("show", *initial_scope, "--codex")
     assert opened["business_check_quality"]["status"] == "ready"
     cases = opened["owner_earnings"]["scenarios"]
@@ -209,7 +214,7 @@ def test_codex_cli_research_quality_through_disclosure_update(tmp_path, monkeypa
     invented_prior["judgment"]["change"]["prior"] = "此前认为该公司的竞争地位毫无风险。"
     cli(*save_revision, draft=invented_prior, error_message="旧底稿中的实际论点")
     updated = cli(*save_revision, draft=revised)
-    assert updated["quality"] == {"status": "ready", "issues": []}
+    assert updated["quality"] == NO_GROWTH_HISTORY
     reopened = cli("show", *revised_scope, "--codex")
     assert reopened["baseline_id"] == first["memo_id"] and reopened["verified_claims"][0]["value"] == "195000000"
     report = cli("show", *revised_scope, "--codex", "--format", "markdown", markdown=True)

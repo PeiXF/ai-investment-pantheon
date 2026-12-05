@@ -65,8 +65,9 @@ def test_registry_matches_skills_and_draft_contract():
 
 def test_buffett_keeps_the_draft_contract_it_had_before_masters():
     checks = research_checks([(section.name, section.instructions) for section in BUFFETT.sections])
-    assert "必须提交 business_check 和 owner_earnings 两个字段。" in checks
-    assert checks.index("business_check 回答谁付钱") < checks.index("owner_earnings 在有证据时")
+    assert "必须提交 business_check、owner_earnings 和 growth_runway 三个字段。" in checks
+    assert checks.index("business_check 回答谁付钱") < checks.index("owner_earnings 在有证据时") \
+        < checks.index("growth_runway 回答")
     assert "必须提交 business_check 字段。" in research_checks()
     assert [master["key"] for master in masters.describe()] == list(MASTERS)
 
@@ -88,13 +89,13 @@ def test_masters_keep_separate_memo_chains_and_their_own_sections(tmp_path, seco
         with pytest.raises(ValueError, match="测试大师不支持 moat"):
             codex.prepare(connection, skills, CIK, BEFORE, "moat", master="tester")
 
-        draft = {key: value for key, value in sample_draft(mine).items() if key != "owner_earnings"}
+        draft = {key: value for key, value in sample_draft(mine).items() if key not in ("owner_earnings", "growth_runway")}
         key = mine["research_key"]
         assert codex.validate(connection, skills, CIK, BEFORE, "full", prepared["research_key"], {**draft, "inversion": None},
                               master="tester")["status"] == "stale"
         unknown = codex.validate(connection, skills, CIK, BEFORE, "full", key, {**sample_draft(mine), "inversion": None},
                                  master="tester")
-        assert unknown["status"] == "invalid" and [issue["path"] for issue in unknown["issues"]] == ["owner_earnings"]
+        assert unknown["status"] == "invalid" and [issue["path"] for issue in unknown["issues"]] == ["growth_runway", "owner_earnings"]
         missing = codex.validate(connection, skills, CIK, BEFORE, "full", key, {**draft, "inversion": None},
                                  master="tester")
         assert missing["status"] == "valid" and "缺少有据的反向检验" in missing["quality"]["issues"]
@@ -203,7 +204,7 @@ def test_munger_researches_with_inversion_and_incentives(tmp_path):
         assert "必须提交 business_check、inversion 和 incentives 三个字段" in instructions
         assert "owner_earnings 在有证据时" not in instructions
 
-        draft = {key: value for key, value in sample_draft(prepared).items() if key != "owner_earnings"}
+        draft = {key: value for key, value in sample_draft(prepared).items() if key not in ("owner_earnings", "growth_runway")}
         key = prepared["research_key"]
         missing = codex.validate(connection, skills, CIK, BEFORE, "full", key,
                                  {**draft, "inversion": None, "incentives": None}, master="munger")
@@ -221,7 +222,7 @@ def test_munger_researches_with_inversion_and_incentives(tmp_path):
         assert "## 股东盈余" not in text and "--master munger" in text
 
         screen = codex.prepare(connection, skills, CIK, BEFORE, "screen", master="munger")
-        quick = {key: value for key, value in sample_draft(screen).items() if key != "owner_earnings"}
+        quick = {key: value for key, value in sample_draft(screen).items() if key not in ("owner_earnings", "growth_runway")}
         checked = codex.validate(connection, skills, CIK, BEFORE, "screen", screen["research_key"],
                                  {**quick, "inversion": None, "incentives": None}, master="munger")
         assert "缺少有据的反向检验" in checked["quality"]["issues"]

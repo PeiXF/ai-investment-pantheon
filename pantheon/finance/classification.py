@@ -34,7 +34,7 @@ THRESHOLDS = {
     "turnaround_loss_lookback_years": 2,
     "asset_play_min_book_to_market": "1.0",
 }
-METHOD = ("林奇六类：按净利润复合增长（首末年利润不全为正时按收入）分缓慢增长、稳定增长、快速增长；营业利润率（未申报营业利润时用税前利润率）波幅和收入最大降幅判断周期型；"
+METHOD = ("林奇六类：按净利润复合增长（首末年利润不全为正时按收入）分缓慢增长、稳定增长、快速增长，周期型不分增长档；营业利润率（未申报营业利润时用税前利润率）波幅和收入最大降幅判断周期型；"
           "最近一年由亏转盈判断困境反转；账面净资产不低于市值判断资产型，后者需要已核实报价")
 
 
@@ -143,14 +143,6 @@ def classify(connection, cik, cutoff, *, quote=None):
                    earnings_cagr=_ratio(earnings_cagr) if earnings_cagr is not None else None,
                    net_income=[None if value is None else str(value) for value in profits])
 
-    growth, growth_basis = (earnings_cagr, "earnings") if earnings_cagr is not None else (revenue_cagr, "revenue")
-    if growth is not None:
-        key = _growth_class(growth)
-        classes.append(key)
-        source = "净利润" if growth_basis == "earnings" else "收入（首末年净利润不全为正）"
-        basis[key] = f"{ends[0]} 至 {ends[-1]} 的{source}复合增长 {growth * 100:.1f}%"
-    metrics["growth_basis"] = growth_basis if growth is not None else None
-
     margin_tag, margin_label, operating = margin_source(annual, ends)
     margins = [Decimal(operating[end]["value"]) / sales[index]
                for index, end in enumerate(ends) if end in operating and sales[index] > 0]
@@ -166,6 +158,19 @@ def classify(connection, cik, cutoff, *, quote=None):
             and -worst >= Decimal(THRESHOLDS["cyclical_min_revenue_decline"])):
         classes.append("cyclical")
         basis["cyclical"] = (f"{margin_label}波幅 {margin_range * 100:.1f} 个百分点，收入最大同比降幅 {-worst * 100:.1f}%")
+
+    growth, growth_basis = (earnings_cagr, "earnings") if earnings_cagr is not None else (revenue_cagr, "revenue")
+    if growth is not None:
+        source = "净利润" if growth_basis == "earnings" else "收入（首末年净利润不全为正）"
+        measured = f"{ends[0]} 至 {ends[-1]} 的{source}复合增长 {growth * 100:.1f}%"
+        if "cyclical" in classes:
+            # A cyclical company's growth depends on where its endpoints sit in the cycle, so it gets no growth band.
+            basis["cyclical"] += f"；周期型不按增长分档，{measured}只作参考"
+        else:
+            key = _growth_class(growth)
+            classes.insert(0, key)
+            basis = {key: measured, **basis}
+    metrics["growth_basis"] = growth_basis if growth is not None else None
 
     lookback = THRESHOLDS["turnaround_loss_lookback_years"]
     losses = [ends[index] for index in range(len(ends) - 1 - lookback, len(ends) - 1)

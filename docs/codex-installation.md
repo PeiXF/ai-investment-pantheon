@@ -2,7 +2,7 @@
 
 [English](../README.md#codex-marketplace)
 
-AI Investment Pantheon 的 Marketplace 与插件名称均为 `pantheon`，安装标识为 `pantheon@pantheon`。插件包含 `pantheon` 研究入口，`buffett-investing`、`munger-investing`、`marks-investing` 三个大师 Skill，`business-moat`、`financial-forensics`、`intrinsic-valuation`、`market-expectations` 四个专业 Skill，以及研究入口复核步骤使用的 `evidence-review`。发布源码包含安装文件。安装后使用自己的 Codex 账号开展研究。
+AI Investment Pantheon 的 Marketplace 与插件名称均为 `pantheon`，安装标识为 `pantheon@pantheon`。插件包含 `pantheon` 研究入口，`buffett-investing`、`munger-investing`、`marks-investing` 三个大师 Skill，`business-moat`、`financial-forensics`、`intrinsic-valuation`、`market-expectations`、`growth-runway` 五个专业 Skill，以及研究入口复核步骤使用的 `evidence-review`。发布源码包含安装文件。安装后使用自己的 Codex 账号开展研究。
 
 ## Codex CLI
 
