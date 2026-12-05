@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 2.6.0 · 2026-12-04
+## [2.6.0](https://github.com/PeiXF/ai-investment-pantheon/releases/tag/v2.6.0) · 2026-12-05
 
 - Add Graham's financial safety measures as `S-` evidence (`safety` collection, tier 1) in every research: current ratio, working capital over long-term debt, interest coverage with its lowest year, earnings stability over up to twenty fiscal years, the dividend record, and net current asset value per share. With a verified quote a price-to-NCAV record joins them as tier 3 and carries the quote's license. Each record shows Graham's figure for the defensive investor beside the value as a reference only; the page references in *The Intelligent Investor* still need checking. `financial-forensics` moves to 0.3 to read these measures and hand NCAV to valuation.
 - Add the company's growth history as `G-` evidence (`growth` collection, tier 1) for Buffett's full research: revenue CAGR over the whole window and the last three and five years, the trends of gross margin, operating margin, R&D and SG&A intensity, a sustainable-growth proxy (the incremental return on capital from the capital check times the reinvestment rate), and, for fast growers and stalwarts with a verified quote, the PEG ratio (tier 3). These figures describe the past and are not forecasts.
