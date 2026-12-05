@@ -17,6 +17,7 @@ from .metrics import EQUITY, PRETAX_INCOME
 MAX_YEARS = 20
 MIN_YEARS = 5
 COVERAGE_YEARS = 10
+XBRL_FIRST_YEAR = 2009
 CURRENT_ASSETS, CURRENT_LIABILITIES = "AssetsCurrent", "LiabilitiesCurrent"
 LIABILITIES, LIABILITIES_AND_EQUITY = "Liabilities", "LiabilitiesAndStockholdersEquity"
 PARENT_EQUITY, MINORITY_INTEREST, PREFERRED = "StockholdersEquity", "MinorityInterest", "PreferredStockValue"
@@ -71,6 +72,14 @@ def _record(cik, metric, unit, rows, end, **fields):
         **fields, "inputs": ids,
         "available_at": max((row["available_at"] for row in inputs), default=None), "tier": 1,
     }
+
+
+def _short_history(first, years, period):
+    """Why a record that shows no failure still cannot be held against Graham's period."""
+    reason = f"已入库的年报只连续覆盖 {years} 年，不足以对照 {period} 年的参照"
+    if int(first[:4]) <= XBRL_FIRST_YEAR:
+        return reason + f"；已到 XBRL 财务数据的起点（约 {XBRL_FIRST_YEAR} 年的年报），更早的年份须查年报原文"
+    return reason + f"；用 sync 的 --archive-since 补入更早的申报，XBRL 财务数据约从 {XBRL_FIRST_YEAR} 年的年报开始，更早的年份须查年报原文"
 
 
 def _missing(cik, metric, unit, end, code, reason, rows=()):
@@ -198,15 +207,23 @@ def _stability(cik, ends, income):
                 for previous, current in zip(values, values[1:]) if previous[1] > 0]
     worst = max(declines, key=lambda item: item[2], default=None)
     positive = len(values) - len(losses)
+    period = int(REFERENCES["earnings_stability"]["value"])
     reason = f"{ends[0]} 至 {latest} 共 {len(values)} 个财年中 {positive} 年盈利"
     reason += f"，亏损或持平年份：{'、'.join(losses)}" if losses else "，没有亏损年份"
     if worst and worst[2] > 0:
         reason += f"；最大同比降幅 {worst[2] * 100:.1f}%（{worst[0]} 至 {worst[1]}）"
+    if any(value <= 0 for _, value in values[-period:]):
+        meets = False
+    elif len(values) >= period:
+        meets = True
+    else:
+        meets = None
+        reason += f"。{_short_history(ends[0], len(values), period)}"
     return _record(cik, "earnings_stability", "years", rows, latest, value=str(positive), code="calculated",
                    years_covered=len(values), fiscal_years=[ends[0], latest], loss_years=losses,
                    largest_decline={"from": worst[0], "to": worst[1], "value": _ratio(worst[2])}
                    if worst and worst[2] > 0 else None,
-                   meets_reference=len(values) >= 10 and not any(value <= 0 for _, value in values[-10:]),
+                   meets_reference=meets,
                    history=[{"end": end, "value": str(value)} for end, value in values],
                    reason=reason)
 
@@ -232,12 +249,23 @@ def _dividends(cik, year, ends):
         return _record(cik, "dividend_record", "years", rows, latest, status="partial", value="0",
                        code="no_dividend_reported", **details,
                        reason=f"{ends[0]} 至 {latest} 的年报都没有申报普通股股息支付科目，是否确未派息须查现金流量表")
+    period = int(REFERENCES["dividend_record"]["value"])
     reason = f"{ends[0]} 至 {latest} 共 {len(ends)} 个财年中 {len(paid)} 年申报了普通股股息支付，截至最近财年连续 {streak} 年"
     if unreported:
         reason += f"；{'、'.join(unreported)} 未申报股息科目"
+    if streak >= period:
+        meets = True
+    elif streak < len(years) and years[-1 - streak]["paid"] is False:
+        meets = False
+        reason += f"；{years[-1 - streak]['end']} 申报的股息支付不为正，连续记录在此中断"
+    elif streak < len(years):
+        meets = None
+        reason += f"。连续记录止于未申报股息科目的 {years[-1 - streak]['end']}，是否中断派息须查当年现金流量表"
+    else:
+        meets = None
+        reason += f"。{_short_history(ends[0], len(ends), period)}"
     return _record(cik, "dividend_record", "years", rows, latest, value=str(len(paid)), code="calculated",
-                   meets_reference=streak >= 20, **details,
-                   reason=reason + f"。XBRL 数据只覆盖 {len(ends)} 年，二十年记录须查更早的年报")
+                   meets_reference=meets, **details, reason=reason)
 
 
 def _shares(year):
