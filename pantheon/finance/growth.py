@@ -91,8 +91,11 @@ def _revenue_growth(cik, ends, revenue, revenue_tag):
                    fiscal_years=[ends[0], ends[-1]])
 
 
-def _trend(cik, metric, ends, revenue, parts, source):
-    """A ratio to revenue year by year. `parts(end)` returns (value, rows) or None for a year without data."""
+def _trend(cik, metric, ends, revenue, parts, source, name=None):
+    """A ratio to revenue year by year. `parts(end)` returns (value, rows) or None for a year without data.
+
+    `name` replaces the metric's label when the numerator is a fallback, such as pre-tax income for operating income.
+    """
     history, rows = [], []
     for end in ends:
         sales = Decimal(revenue[end]["value"])
@@ -102,20 +105,22 @@ def _trend(cik, metric, ends, revenue, parts, source):
         value, used = found
         history.append({"end": end, "value": _ratio(value / sales)})
         rows.extend(compact_fact(row) for row in (*used, revenue[end]))
-    name = LABELS[metric]
+    named = {"label": f"增长·{name}"} if name else {}
+    name = name or LABELS[metric]
     if not history:
-        return _missing(cik, metric, "ratio", "not_reported", f"所覆盖财年都没有申报计算{name}所需的科目", rows)
+        return {**_missing(cik, metric, "ratio", "not_reported", f"所覆盖财年都没有申报计算{name}所需的科目", rows),
+                **named}
     if len(history) < MIN_YEARS or history[-1]["end"] != ends[-1]:
         reason = (f"有数据的财年不足 {MIN_YEARS} 年" if len(history) < MIN_YEARS
                   else f"最近一个财年（截至 {ends[-1]}）缺少计算{name}所需的科目")
         return _record(cik, metric, "ratio", rows, value=None, status="missing", code="insufficient_history",
-                       reason=reason, history=history, source=source)
+                       reason=reason, history=history, source=source, **named)
     first, latest = Decimal(history[0]["value"]), Decimal(history[-1]["value"])
     change = latest - first
     reason = (f"截至 {ends[-1]} 的财年{name} {latest * 100:.1f}%，{history[0]['end']} 为 {first * 100:.1f}%，"
               f"变化 {change * 100:+.1f} 个百分点")
     return _record(cik, metric, "ratio", rows, value=_ratio(latest), status="ok", code="calculated", reason=reason,
-                   change=_ratio(change), history=history, source=source)
+                   change=_ratio(change), history=history, source=source, **named)
 
 
 def _first_flow(annual, tags, end):
@@ -187,7 +192,7 @@ def measures(connection, cik, cutoff, *, classification=None, quote=None, capita
             _, cost = _first_flow(annual, COST_OF_REVENUE, end)
             return (Decimal(revenue[end]["value"]) - Decimal(cost["value"]), [cost]) if cost else None
 
-        income_tag, _, income = margin_source(annual, ends, 1)
+        income_tag, income_label, income = margin_source(annual, ends, 1)
 
         def operating(end):
             return (Decimal(income[end]["value"]), [income[end]]) if end in income else None
@@ -200,7 +205,8 @@ def measures(connection, cik, cutoff, *, classification=None, quote=None, capita
 
         records += [
             _trend(cik, "gross_margin", ends, revenue, gross, "GrossProfit 或收入减营业成本"),
-            _trend(cik, "operating_margin", ends, revenue, operating, income_tag),
+            _trend(cik, "operating_margin", ends, revenue, operating, income_tag,
+                   income_label if income_label != LABELS["operating_margin"] else None),
             _trend(cik, "research_intensity", ends, revenue, ratio_of(RESEARCH), "/".join(RESEARCH)),
             _trend(cik, "selling_intensity", ends, revenue, ratio_of(SELLING), SELLING[0]),
         ]
