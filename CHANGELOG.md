@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix three gaps in the 2.6.0 evidence found by checking real companies (Coca-Cola, Nucor and NVIDIA, cutoff 2026-12-03). Earnings stability and the dividend record no longer report Graham's reference as not met when the synced annual reports cover fewer years than his period and show no failure: `meets_reference` is now null, the reason says how many years are covered and how to extend them (`sync --archive-since`, and the 10-K text before XBRL data begin around 2009), and reports say the stored reports are not enough to compare. A loss within the covered years, or a reported dividend that is not positive, still fails the reference; a streak that stops at a year without a dividend tag leaves it null and says to check that year's cash flow statement. The growth history names the margin trend "pre-tax margin" when the company reports no operating income (Nucor), as the cycle records already did.
+
 ## [2.6.0](https://github.com/PeiXF/ai-investment-pantheon/releases/tag/v2.6.0) · 2026-12-05
 
 - Add Graham's financial safety measures as `S-` evidence (`safety` collection, tier 1) in every research: current ratio, working capital over long-term debt, interest coverage with its lowest year, earnings stability over up to twenty fiscal years, the dividend record, and net current asset value per share. With a verified quote a price-to-NCAV record joins them as tier 3 and carries the quote's license. Each record shows Graham's figure for the defensive investor beside the value as a reference only; the page references in *The Intelligent Investor* still need checking. `financial-forensics` moves to 0.3 to read these measures and hand NCAV to valuation.

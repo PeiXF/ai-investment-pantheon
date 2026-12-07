@@ -2,6 +2,7 @@
 
 from pantheon.finance import safety
 from pantheon.research.evidence import tier
+from pantheon.research.report import safety_lines
 from pantheon.storage.db import database
 
 CIK = "0000000042"
@@ -83,7 +84,7 @@ def test_graham_measures_are_computed_with_references_beside_them(tmp_path):
     dividends = found["dividend_record"]
     assert dividends["value"] == "6" and dividends["consecutive_years"] == 6
     assert dividends["unreported_years"] == ["2015-12-31", "2016-12-31", "2017-12-31", "2018-12-31"]
-    assert "二十年记录须查更早的年报" in dividends["reason"]
+    assert dividends["meets_reference"] is None and "2018-12-31，是否中断派息须查当年现金流量表" in dividends["reason"]
     ncav = found["ncav"]
     assert ncav["value"] == "-100.00" and ncav["per_share"] == "-1.000000" and ncav["shares_end"] == "2025-02-01"
     assert ncav["assumptions"] == ["未申报优先股科目，按没有优先股计算"]
@@ -124,3 +125,44 @@ def test_missing_and_noncomparable_inputs_are_reported_not_guessed(tmp_path):
     short = measures(tmp_path / "short", {year: {"Revenues": 1000, "NetIncomeLoss": 10} for year in range(2021, 2025)})
     assert short["earnings_stability"]["code"] == "insufficient_history"
     assert short["current_ratio"]["status"] == "missing" and "流动资产和流动负债" in short["current_ratio"]["reason"]
+
+
+def steady(first, last, *, dividends=20):
+    return {year: {"Revenues": 1000, "NetIncomeLoss": 50, "OperatingIncomeLoss": 100, "InterestExpense": 10,
+                   "PaymentsOfDividendsCommonStock": dividends} for year in range(first, last + 1)}
+
+
+def test_short_coverage_without_a_failure_cannot_be_held_against_grahams_period(tmp_path):
+    found = measures(tmp_path, steady(2017, 2024))
+    stability, dividends = found["earnings_stability"], found["dividend_record"]
+    assert stability["years_covered"] == 8 and stability["loss_years"] == [] and stability["meets_reference"] is None
+    assert dividends["consecutive_years"] == 8 and dividends["meets_reference"] is None
+    for record in (stability, dividends):
+        assert "已入库的年报只连续覆盖 8 年" in record["reason"] and "--archive-since" in record["reason"]
+        assert "XBRL" in record["reason"]
+    lines = "\n".join(safety_lines(list(found.values()), {}))
+    assert "过去十年每年都有盈利，已入库的年报不足以对照" in lines
+    assert "至少连续二十年不间断派息，已入库的年报不足以对照" in lines and "未达到" not in lines
+
+
+def test_a_loss_or_a_zero_dividend_within_the_coverage_fails_the_reference(tmp_path):
+    years = steady(2017, 2024)
+    years[2019]["NetIncomeLoss"] = -5
+    years[2021]["PaymentsOfDividendsCommonStock"] = 0
+    found = measures(tmp_path, years)
+    assert found["earnings_stability"]["meets_reference"] is False
+    dividends = found["dividend_record"]
+    assert dividends["consecutive_years"] == 3 and dividends["meets_reference"] is False
+    assert "2021-12-31 申报的股息支付不为正" in dividends["reason"] and "--archive-since" not in dividends["reason"]
+
+
+def test_long_enough_coverage_meets_the_reference(tmp_path):
+    found = measures(tmp_path, steady(2005, 2024))
+    assert found["earnings_stability"]["years_covered"] == 20 and found["earnings_stability"]["meets_reference"] is True
+    assert found["dividend_record"]["consecutive_years"] == 20 and found["dividend_record"]["meets_reference"] is True
+    assert "--archive-since" not in found["dividend_record"]["reason"]
+
+    (tmp_path / "xbrl").mkdir()
+    early = measures(tmp_path / "xbrl", steady(2007, 2024))["dividend_record"]
+    assert early["meets_reference"] is None and "已到 XBRL 财务数据的起点" in early["reason"]
+    assert "--archive-since" not in early["reason"]

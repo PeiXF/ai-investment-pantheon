@@ -170,7 +170,8 @@ def safety_lines(records, evidence):
     for line, record in zip(_measure_lines(records, evidence), records):
         reference = record.get("reference")
         if record["status"] == "ok" and reference and "meets_reference" in record:
-            line += " " + _text(f"参照：{reference['text']}，{'达到' if record['meets_reference'] else '未达到'}。")
+            verdict = {True: "达到", False: "未达到"}.get(record["meets_reference"], "已入库的年报不足以对照")
+            line += " " + _text(f"参照：{reference['text']}，{verdict}。")
         lines.append(line)
     if sources := sorted({record["reference"]["source"] for record in records if record.get("reference")}):
         lines.append(_text(f"参照取自 {'；'.join(sources)}，只作对照，不作结论。"))

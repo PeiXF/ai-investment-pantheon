@@ -6,6 +6,7 @@ import pytest
 
 from pantheon.finance import classification, cycle, growth
 from pantheon.research.evidence import tier
+from pantheon.research.report import growth_lines
 from pantheon.storage.db import database
 from test_safety import CIK, QUOTE, seed
 
@@ -58,6 +59,17 @@ def test_growth_history_lists_revenue_growth_and_margin_trends(tmp_path):
     assert found["sustainable_growth"]["status"] == "missing"
     assert "只在财务和完整研究中计算" in found["sustainable_growth"]["reason"]
 
+
+
+def test_a_pre_tax_margin_is_named_as_such(tmp_path):
+    years = company(IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest=0.08)
+    _, found = measures(tmp_path, years)
+    margin = found["operating_margin"]
+    assert margin["status"] == "ok" and margin["label"] == "增长·税前利润率"
+    assert margin["source"].startswith("IncomeLoss") and "财年税前利润率 8.0%" in margin["reason"]
+    assert "营业利润率" not in margin["reason"]
+    assert any(line.startswith("- **税前利润率**") for line in growth_lines([margin], {}))
+    assert measures(tmp_path / "x", company(OperatingIncomeLoss=0.2))[1]["operating_margin"]["label"] == "增长·营业利润率"
 
 def test_peg_joins_fast_growers_and_stalwarts_with_a_verified_quote(tmp_path):
     years = company((0.15,) * 6, NetIncomeLoss=0.10, OperatingIncomeLoss=0.20)
