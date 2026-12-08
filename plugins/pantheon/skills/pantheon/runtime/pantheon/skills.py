@@ -32,8 +32,8 @@ DEFAULT_ROOT = Path(__file__).resolve().with_name("skill_resources")
 SOURCES = {**{master.skill: f"masters/{master.key}" for master in MASTERS.values()},
            **{name: f"specialists/{name}" for name in SPECIALISTS},
            **{name: f"reviewers/{name}" for name in REVIEWERS}}
-SKILL_ROOT_VARIABLES = ("PANTHEON_SKILL_ROOT", "PONDUX_SKILL_ROOT", "BUFFETT_SKILL_ROOT")
-PLUGIN_NAMES = ("pantheon", "pondux", "ai-buffett")
+SKILL_ROOT_VARIABLE = "PANTHEON_SKILL_ROOT"
+PLUGIN_NAME = "pantheon"
 # Resources the default master loads in each research mode. Every master declares its own in masters.py.
 MODES = MASTERS[DEFAULT_MASTER].modes
 VALUE_RESOURCES = ["references/dcf.md", "references/method-by-class.md", "assets/valuation-memo.md"]
@@ -46,15 +46,14 @@ class Skills:
     """Read bundled research methods or an explicitly selected trusted distribution."""
 
     def __init__(self, root=None):
-        configured = next((value for variable in SKILL_ROOT_VARIABLES if (value := os.getenv(variable))), None)
-        root = Path(root or configured or DEFAULT_ROOT).expanduser().resolve()
+        root = Path(root or os.getenv(SKILL_ROOT_VARIABLE) or DEFAULT_ROOT).expanduser().resolve()
         if root.name == "skills" and (root.parent / "plugin.json").is_file():
             root = root.parent
         manifest = root / "plugin.json"
         self.root = (root / "skills") if manifest.is_file() else root
         if manifest.is_file():
             metadata = load_json(manifest)
-            if (not isinstance(metadata, dict) or metadata.get("name") not in PLUGIN_NAMES
+            if (not isinstance(metadata, dict) or metadata.get("name") != PLUGIN_NAME
                     or metadata.get("version") != PLUGIN_VERSION):
                 raise ValueError(f"需要 AI Investment Pantheon {PLUGIN_VERSION}，版本不兼容：{manifest}")
 

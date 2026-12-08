@@ -55,8 +55,6 @@ codex plugin marketplace upgrade pantheon
 codex plugin add pantheon@pantheon
 ```
 
-**从旧插件升级。** 原 `pondux@pondux` 和更早的 `ai-buffett@ai-buffett` 与 AI Investment Pantheon 使用不同的安装标识。按本页命令注册 `pantheon` 并安装，然后可移除旧插件和旧 Marketplace。先运行 `storage` 确认底稿所在的目录。既有研究库由持久存储配置管理，切换插件时继续使用原数据目录即可。独立 Skill 已停止提供，曾手动复制到 `~/.agents/skills/` 的旧版 Skill 可直接删除。
-
 **卸载。** 桌面应用可在 **Plugins** 的插件详情中选择 **Uninstall plugin**。使用 CLI 可先卸载插件，再移除已注册的 Marketplace。研究库单独存放于数据目录。 [官方插件管理说明](https://learn.chatgpt.com/docs/plugins#remove-a-plugin)
 
 ```sh

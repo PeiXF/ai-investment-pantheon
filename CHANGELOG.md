@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Stop reading data and skills saved under the project's earlier names. The data directory is now `--data-dir` or `PANTHEON_DATA_DIR` when given, otherwise `.pantheon` in the user's home (or in a source checkout); `~/.pondux`, `~/.ai-buffett`, `.pondux`, `.buffett` and the `PONDUX_DATA_DIR` and `BUFFETT_DATA_DIR` variables are no longer read. Skill resources follow only `--skills` and `PANTHEON_SKILL_ROOT`, and a plugin directory must be named `pantheon`. The real-company check keeps its files under `~/.pantheon/real-fixtures` unless `--store` says otherwise. The READMEs no longer describe migrating from Pondux or removing the old standalone Codex Skill.
+
 ## [2.7.0](https://github.com/PeiXF/ai-investment-pantheon/releases/tag/v2.7.0) · 2026-12-08
 
 - Dispatch research resources by company class. The conditions table gains one condition per Lynch class (`class:<key>`, read from the `K-` record), and the master registry gains additions: methods and evidence a research adds when the evidence meets a condition. Shared additions apply to every master, and `Master.additions` holds a master's own. A reverse DCF still brings `market-expectations`, now through the same table.

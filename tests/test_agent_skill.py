@@ -14,7 +14,7 @@ RELEASE = ROOT / "plugins/pantheon/skills/pantheon"
 
 def test_plugin_agent_skill_runs_from_a_copied_directory(tmp_path, monkeypatch):
     assert "name: pantheon\n" in (RELEASE / "SKILL.md").read_text(encoding="utf-8")
-    for name in ("PYTHONPATH", "PANTHEON_DATA_DIR", "PONDUX_DATA_DIR", "BUFFETT_DATA_DIR"):
+    for name in ("PYTHONPATH", "PANTHEON_DATA_DIR"):
         monkeypatch.delenv(name, raising=False)
     home = tmp_path / "user home"
     home.mkdir()
@@ -86,6 +86,4 @@ def test_plugin_agent_skill_runs_from_a_copied_directory(tmp_path, monkeypatch):
     later = cli("codex-prepare", "9999999999", "--as-of", "2024-11-08", "--mode", previous["mode"], cwd=later_work)
     assert later["status"] == "unchanged" and later["memo_id"] == new["memo_id"]
     assert (home / ".pantheon/research.sqlite3").is_file()
-    for directory in (work, later_work, install):
-        for name in (".pantheon", ".pondux", ".buffett"):
-            assert not (directory / name).exists()
+    assert not any((directory / ".pantheon").exists() for directory in (work, later_work, install))

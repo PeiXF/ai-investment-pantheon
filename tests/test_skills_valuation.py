@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from pantheon.skills import MODES, PLUGIN_VERSION, VALUATION, VERSIONS, Skills
+from pantheon.skills import DEFAULT_ROOT, MODES, PLUGIN_VERSION, VALUATION, VERSIONS, Skills
 from pantheon.finance.valuation import calculate, price_stress
 
 
@@ -20,29 +20,27 @@ def test_bundled_skill_links_and_loading(tmp_path, monkeypatch):
 
 
 def test_missing_skill_and_incompatible_manifest(tmp_path, monkeypatch):
-    monkeypatch.setenv("BUFFETT_SKILL_ROOT", str(tmp_path))
+    monkeypatch.setenv("PANTHEON_SKILL_ROOT", str(tmp_path))
     with pytest.raises(ValueError, match="技能资源缺失"):
         Skills().for_research("screen")
-    (tmp_path / "plugin.json").write_text('{"name": "ai-buffett", "version": "9.0.0"}')
-    with pytest.raises(ValueError, match="版本不兼容"):
-        Skills(tmp_path)
-    (tmp_path / "plugin.json").write_text('{"name": "ai-buffett", "version": "0.4.1"}')
-    with pytest.raises(ValueError, match="版本不兼容"):
-        Skills(tmp_path)
+    # Another version, or a plugin under one of the project's earlier names, is refused.
+    for name, version in (("pantheon", "9.0.0"), ("pantheon", "0.4.1"), ("pondux", PLUGIN_VERSION),
+                          ("ai-buffett", PLUGIN_VERSION)):
+        (tmp_path / "plugin.json").write_text(json.dumps({"name": name, "version": version}), encoding="utf-8")
+        with pytest.raises(ValueError, match="版本不兼容"):
+            Skills(tmp_path)
 
 
-def test_renamed_and_legacy_plugin_manifests_remain_compatible(tmp_path, monkeypatch):
-    legacy, previous, current = tmp_path / "legacy", tmp_path / "previous", tmp_path / "current"
-    for root, name in ((legacy, "ai-buffett"), (previous, "pondux"), (current, "pantheon")):
-        (root / "skills").mkdir(parents=True)
-        (root / "plugin.json").write_text(json.dumps({"name": name, "version": PLUGIN_VERSION}), encoding="utf-8")
-    monkeypatch.setenv("BUFFETT_SKILL_ROOT", str(legacy))
-    assert Skills().root == legacy / "skills"
-    monkeypatch.setenv("PONDUX_SKILL_ROOT", str(previous))
-    assert Skills().root == previous / "skills"
-    monkeypatch.setenv("PANTHEON_SKILL_ROOT", str(current))
-    assert Skills().root == current / "skills"
-    assert Skills(legacy / "skills").root == legacy / "skills"
+def test_plugin_root_is_chosen_only_by_its_own_variable(tmp_path, monkeypatch):
+    plugin = tmp_path / "plugin"
+    (plugin / "skills").mkdir(parents=True)
+    (plugin / "plugin.json").write_text(json.dumps({"name": "pantheon", "version": PLUGIN_VERSION}), encoding="utf-8")
+    monkeypatch.setenv("PONDUX_SKILL_ROOT", str(plugin))
+    monkeypatch.setenv("BUFFETT_SKILL_ROOT", str(plugin))
+    assert Skills().root == DEFAULT_ROOT
+    monkeypatch.setenv("PANTHEON_SKILL_ROOT", str(plugin))
+    assert Skills().root == plugin / "skills"
+    assert Skills(plugin / "skills").root == plugin / "skills"
 
 
 def test_masters_and_specialists_layout(tmp_path):

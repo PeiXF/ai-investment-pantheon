@@ -13,13 +13,13 @@ python -m pytest -q
 python tests/run_offline.py
 ```
 
-Python 发布包名为 `ai-investment-pantheon`，CLI 名为 `pantheon`，通过 `python -m pantheon` 或安装后的 `pantheon` 命令启动。运行时代码位于 `pantheon/`。原有的 `pondux`、`buffett` 命令及 `python -m pondux`、`python -m buffett` 已移除，统一使用 `pantheon`。只需从本地源码安装 CLI 时，可在虚拟环境中执行 `python -m pip install .`。
+Python 发布包名为 `ai-investment-pantheon`，CLI 名为 `pantheon`，通过 `python -m pantheon` 或安装后的 `pantheon` 命令启动。运行时代码位于 `pantheon/`。只需从本地源码安装 CLI 时，可在虚拟环境中执行 `python -m pip install .`。
 
 受控数据保存在 `tests/fixtures/`，供自动测试。用户示例和 Skill 发行包使用可公开的公司名单。运行生成的数据库、缓存和配置存放在本地。同证据盲评工具和合成样本存放在 [acceptance/](../acceptance/)。
 
 ## 真实公司回归集
 
-[`acceptance/real_fixtures.py`](../acceptance/real_fixtures.py) 用固定截止日的真实申报测量选段、目标句子和筛查覆盖率。公司清单在 [`acceptance/real-fixtures.json`](../acceptance/real-fixtures.json)。原始文件存在仓库外，默认路径是 `~/.pantheon/real-fixtures/`，也可以继续读取旧版 `~/.pondux/real-fixtures/` 或 `~/.ai-buffett/real-fixtures/`。原始文件按 SHA-256 命名，清单记录请求路径、网址、大小和哈希。
+[`acceptance/real_fixtures.py`](../acceptance/real_fixtures.py) 用固定截止日的真实申报测量选段、目标句子和筛查覆盖率。公司清单在 [`acceptance/real-fixtures.json`](../acceptance/real-fixtures.json)。原始文件存在仓库外，默认路径是 `~/.pantheon/real-fixtures/`，可用 `--store` 另指目录。原始文件按 SHA-256 命名，清单记录请求路径、网址、大小和哈希。
 
 ```sh
 python acceptance/real_fixtures.py fetch          # 联网，使用与 pantheon sync 相同的 SEC 联系方式
@@ -168,7 +168,7 @@ Marketplace 构建使用 `pantheon/skills.py` 的 `PLUGIN_VERSION` 生成三份�
 
 DCF 计算器的 SHA‑256 为 `5e5acb916b2194dd3238ae3b12c372e5eecb3a0597618a8675768e38a3894379`。升级计算器或研究方法时，更新对应版本检查，运行 `pantheon doctor` 和自动测试，验证既有底稿及估值输入可读取。
 
-`pantheon --skills /path/to/skills doctor` 可覆盖内置资源。优先级为命令行参数、`PANTHEON_SKILL_ROOT`、`PONDUX_SKILL_ROOT`、`BUFFETT_SKILL_ROOT`。同版本的 `pondux` 和 `ai-buffett` 插件目录也可用作兼容资源目录。覆盖路径须为可信目录，因为 DCF 会执行其中的计算脚本。
+`pantheon --skills /path/to/skills doctor` 可覆盖内置资源。命令行参数优先于 `PANTHEON_SKILL_ROOT`。指向插件目录时，其 `plugin.json` 须为同版本的 `pantheon`。覆盖路径须为可信目录，因为 DCF 会执行其中的计算脚本。
 
 后续开发的顺序、已定决策和各步完成标准见 [开发路线](roadmap.md)。
 

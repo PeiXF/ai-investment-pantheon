@@ -4,9 +4,6 @@
 Thumbs.db
 .ruff_cache/
 .mypy_cache/
-/.buffett/
-/.ai-buffett/
-/.pondux/
 /.pantheon/
 /.venv/
 /.claude/

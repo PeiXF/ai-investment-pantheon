@@ -190,34 +190,9 @@ Restart Claude Code. Automatic updates can be enabled in `/plugin` under **Marke
 
 [Codex updates and removal](docs/codex-installation.md#更新和卸载) · [Claude Code updates](https://code.claude.com/docs/en/plugins/install#keep-plugins-updated)
 
-For workspace-managed installation, ask your admin to sync the marketplace; local marketplace users should update their original source directory. The old standalone Codex Skill should be removed. Keep your existing data directory when updating.
+For workspace-managed installation, ask your admin to sync the marketplace; local marketplace users should update their original source directory. Keep your existing data directory when updating.
 
-### Migrate from Pondux
-
-<details>
-<summary><strong>Migration commands for existing users</strong></summary>
-
-The plugin and marketplace have been renamed to `pantheon`; `pondux@pondux` will not automatically update to the new name.
-
-```sh
-codex plugin marketplace add PeiXF/ai-investment-pantheon --ref main
-codex plugin add pantheon@pantheon
-codex plugin remove pondux@pondux
-codex plugin marketplace remove pondux
-```
-
-```sh
-claude plugin marketplace add PeiXF/ai-investment-pantheon
-claude plugin install pantheon@pantheon
-claude plugin uninstall pondux@pondux
-claude plugin marketplace remove pondux
-```
-
-For the CLI, use a fresh virtual environment or uninstall the old package (`pondux` or `ai-buffett-agent`) before installing the new one. Replace old `pondux` or `buffett` commands with `pantheon`.
-
-</details>
-
-New installs use `~/.pantheon/` (source-tree runs use `.pantheon/`). If the new directory has no data, existing `~/.pondux/` or `~/.ai-buffett/` data can be reused. Run `pantheon storage` to confirm your path, or select one using `PANTHEON_DATA_DIR` or `--data-dir`. Legacy `PONDUX_*` and `BUFFETT_*` variables remain supported. [Data recovery](docs/usage.md#持久数据与恢复研究)
+New installs use `~/.pantheon/` (source-tree runs use `.pantheon/`). Run `pantheon storage` to confirm your path, or select one using `PANTHEON_DATA_DIR` or `--data-dir`. [Data recovery](docs/usage.md#持久数据与恢复研究)
 
 <details>
 <summary><strong>Advanced CLI examples: live SEC data, screening and monitoring</strong></summary>

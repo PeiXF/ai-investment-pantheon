@@ -41,28 +41,15 @@ SEC_CONTACT_HINT = (
 )
 
 
-DATA_DIR_VARIABLES = ("PANTHEON_DATA_DIR", "PONDUX_DATA_DIR", "BUFFETT_DATA_DIR")
+DATA_DIR_VARIABLE = "PANTHEON_DATA_DIR"
 
 
 def default_data_dir():
-    """Prefer the current data directory and keep reading data saved under earlier project names."""
-    for variable in DATA_DIR_VARIABLES:
-        if configured := os.getenv(variable):
-            return Path(configured).expanduser()
+    """`PANTHEON_DATA_DIR` if set, else `.pantheon` in a source checkout or in the user's home."""
+    if configured := os.getenv(DATA_DIR_VARIABLE):
+        return Path(configured).expanduser()
     source_root = Path(__file__).resolve().parents[1]
-    if (source_root / "pyproject.toml").is_file():
-        candidates = [source_root / name for name in (".pantheon", ".pondux", ".buffett")]
-    else:
-        home = Path.home()
-        candidates = [home / name for name in (".pantheon", ".pondux", ".ai-buffett")]
-    for name in ("research.sqlite3", "sec-user-agent", "watchlist.csv"):
-        for directory in candidates:
-            if (directory / name).is_file():
-                return directory
-    current, *legacy = candidates
-    if not current.is_dir():
-        return next((directory for directory in legacy if directory.is_dir()), current)
-    return current
+    return (source_root if (source_root / "pyproject.toml").is_file() else Path.home()) / ".pantheon"
 
 
 def read_sec_contact(data_dir):

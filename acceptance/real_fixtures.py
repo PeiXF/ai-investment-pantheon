@@ -362,10 +362,7 @@ def check(manifest_path, store, *, only=()):
 def main(argv=None):
     from pantheon.cli import default_data_dir, sec_client
 
-    home = Path.home()
-    current_store, *legacy_stores = (home / name / "real-fixtures" for name in (".pantheon", ".pondux", ".ai-buffett"))
-    default_store = current_store if current_store.is_dir() else next(
-        (store for store in legacy_stores if store.is_dir()), current_store)
+    default_store = Path.home() / ".pantheon" / "real-fixtures"
     root = argparse.ArgumentParser(description="真实公司回归集：抓取 SEC 原始文件，离线回放测量选段与覆盖率")
     root.add_argument("--manifest", type=Path, default=MANIFEST)
     root.add_argument("--store", type=Path, default=default_store, help="仓库外的原始文件存储目录")
