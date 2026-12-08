@@ -38,7 +38,7 @@
 | 2 | 2.3.0 | `Q-` 报价和 `Y-` 国债收益率进证据包，`doctor` 检查财政部域名 | 只在带情景文件的研究中加入市场数据；报价须记录数据授权才进证据包，没有授权的报价只按原规则参与价格排序；财政部文档中的 XML 地址返回 404，改用利率页面提供下载的年度文件 | 已合并（2.3.0） |
 | 3 | 2.4.0 | `classification.py`、`expectations.py`、`market-expectations` 0.1、`intrinsic-valuation` 0.3 | 估值只改折现率出处和按类别选方法，周期型和资产型先标“待补”；市场预期只与历史增长比较；林奇分档改成相接的区间（7%、16% 为界），每条记录写明所用门槛和书中区间；反向 DCF 只在有已核实报价时求解 | 已合并（2.4.0）；核对真实公司时修了收入科目和营业利润缺失两处（2.4.1），3 家公司的分类结果待人工确认 |
 | 4 | 2.5.0 | `cycle.py`、`Master.requires` 与按证据加载的通用条件、`marks-investing` 0.1 及盲评评分项 | 马克斯暂不加载 `industry-research`；周期位置只比公司自身历史；不对称暂不引用财务安全指标 | 已合并（2.5.0），随 v2.5.0 发布 |
-| 5 | 2.6.0 | `safety.py`、`growth.py`、`financial-forensics` 0.3、`growth-runway` 0.1、`business-moat` 0.3 | 另加 `intrinsic-valuation` 0.4（增长区间取自 `growth-runway`，资产型用净流动资产价值，周期型用全周期正常化）和 `market-expectations` 0.1.1（与增长区间比较）。估值在准备材料时复算，增长区间在撰稿时才写出，所以区间先保存在底稿的 `growth_runway`，以后的情景文件用 `growth_basis` 按底稿编号引用，Python 核对现金路径的年增速落在区间内；巴菲特在 `full` 模式加载 `growth-runway`（0.4.5）；全周期正常化现金并入 `P-`，周期型公司不论哪位大师都带这组记录 | 已合并（2.6.0），随 v2.6.0 发布；核对真实公司时修了参照对照和利润率名称三处 |
+| 5 | 2.6.0 | `safety.py`、`growth.py`、`financial-forensics` 0.3、`growth-runway` 0.1、`business-moat` 0.3 | 另加 `intrinsic-valuation` 0.4（增长区间取自 `growth-runway`，资产型用净流动资产价值，周期型用全周期正常化）和 `market-expectations` 0.1.1（与增长区间比较）。估值在准备材料时复算，增长区间在撰稿时才写出，所以区间先保存在底稿的 `growth_runway`，以后的情景文件用 `growth_basis` 按底稿编号引用，Python 核对现金路径的年增速落在区间内；巴菲特在 `full` 模式加载 `growth-runway`（0.4.5）；全周期正常化现金并入 `P-`，周期型公司不论哪位大师都带这组记录 | 已合并（2.6.0），随 v2.6.0 发布；核对真实公司时修了参照对照和利润率名称三处（2.6.1） |
 | 6 | 2.7.0 | 按公司类别调度：`masters.py` 增加按类别追加的资源，入口读取 `research.classification` | 复用第 4 步的加载条件 | 待开始 |
 | 7 | 2.8.0 | `edgar/frames.py`、`finance/peers.py`、`industry-research` 0.1、`market-expectations` 0.2 | 芒格和马克斯从这一步开始加载 `industry-research` | 待开始 |
 | 8 | 待定 | Codex 委员会隔离：每位委员和每次复核各用一次独立的 `codex exec` 运行 | 由第 1 步的决策移入 | 待开始 |
@@ -69,7 +69,7 @@
 
 纽柯钢铁 2014 至 2015 年净利润降幅 88.1% 与申报数据一致。2.6.0 起周期型不再给增长档，第 3 步记录中的“快速增长、周期型”现只归为周期型。
 
-核对中修了三处（见 CHANGELOG 的 Unreleased）：
+核对中修了三处（2.6.1，见 CHANGELOG）：
 
 - 已入库年报的覆盖年数少于格雷厄姆的期限、期间又没有亏损或停止派息时，盈利稳定性和股息记录原来写“未达到”，现在 `meets_reference` 为 null，报告写“已入库的年报不足以对照”。默认同步只读 SEC 的近期申报列表：可口可乐覆盖 10 年，英伟达 8 年，纽柯钢铁 14 年。可口可乐用 `sync --archive-since 2005-01-01` 补入历史申报后覆盖 2007–2025 年共 19 年，已到 XBRL 数据的起点，二十年派息仍须查更早的年报原文。
 - 股息记录的说明原来把覆盖年数都归于 XBRL 的起点，现在分开写：未到起点时提示用 `--archive-since` 补入申报，到了起点时提示查年报原文。
