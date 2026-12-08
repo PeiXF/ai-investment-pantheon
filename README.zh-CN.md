@@ -5,7 +5,7 @@
 <p align="center"><strong>多元投资视角，同一套证据标准。</strong></p>
 <p align="center">借鉴沃伦·巴菲特、查理·芒格等投资大师公开研究方法的 AI 投资委员会。<br>以 SEC 披露为证据，以可复算的财务分析为基础。</p>
 <p align="center">
-  <a href="CHANGELOG.md"><img alt="Version 2.6.1" src="https://img.shields.io/badge/Version-2.6.1-CFA15B"></a>
+  <a href="CHANGELOG.md"><img alt="Version 2.7.0" src="https://img.shields.io/badge/Version-2.7.0-CFA15B"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-142821"></a>
   <a href="#python-cli"><img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10%2B-CFA15B"></a>
   <a href="#codex-marketplace"><img alt="Codex" src="https://img.shields.io/badge/Codex-plugin-142821"></a>

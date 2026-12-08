@@ -139,7 +139,10 @@ def test_committee_cli_from_independent_drafts_to_the_chair(tmp_path, proxy_fixt
     assert prepared.name == f"run-{ready['research_key'][:12]}"
     briefs = {item["master"]: item for item in ready["independent_drafts"]}
     materials = {key: json.loads(Path(item["materials"]).read_text(encoding="utf-8")) for key, item in briefs.items()}
+    # The fixture has a single 10-K, so no class can be placed and nothing is added by class.
+    assert ready["classification"] == {"labels": [], "status": "missing"}
     for key, item in briefs.items():
+        assert item["dispatch"] == materials[key]["dispatch"] == []
         assert item["draft"] == str(prepared / "drafts" / f"{key}.json")
         assert f"--member {key}" in item["brief"] and "不要打开同一目录下其他委员的材料" in item["brief"]
         assert materials[key]["research_key"] == ready["research_key"]

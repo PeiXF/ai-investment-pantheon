@@ -12,6 +12,7 @@ from ..edgar import dimensions
 from ..edgar.filing_text import DIMENSION_MODES, cached_excerpts
 from ..edgar.sec import EARNINGS_FORMS, PERIODIC_FORMS, cik_number, cutoff_time, is_earnings_announcement
 from ..finance import classification, cycle, expectations, growth, owner_earnings, safety
+from ..finance.classification import CLASSES
 from ..finance.capital_review import build as build_capital_review
 from ..finance.valuation import attach_growth, attach_risk_free, plan, valuation_gaps
 from .. import masters
@@ -375,8 +376,8 @@ def _shared_evidence(connection, skills, cik, as_of, mode, spec):
 
 def _method_instructions(skills, profile, mode, evidence, valuation, capital_review, extras, *, committee=False):
     """One master's methods and research instructions over the evidence it reads."""
-    methods = skills.for_research(mode, valuation=valuation is not None, master=profile.key,
-                                  conditions=conditions.met(evidence))
+    met = conditions.met(evidence)
+    methods = skills.for_research(mode, valuation=valuation is not None, master=profile.key, conditions=met)
     instructions = INSTRUCTIONS + "\n" + "\n".join(f"## {path}\n{body}" for path, body in methods.items())
     if any(is_earnings_announcement(row) for row in evidence["filings"]):
         instructions += "\n只有读到正文摘录才能分析 8-K 内容。业绩附件是公司公告口径，正式财务数值的可复算主张来自标准事实。"
@@ -391,6 +392,8 @@ def _method_instructions(skills, profile, mode, evidence, valuation, capital_rev
     if "proxy" in extras:
         instructions += "\n" + (PROXY_INSTRUCTIONS if "proxy" in profile.sources(mode) else SHARED_PROXY_NOTE)
     instructions += "\n" + CLASSIFICATION_INSTRUCTIONS
+    if note := dispatch_note(profile.dispatch(mode, met)):
+        instructions += "\n" + note
     if evidence.get("safety"):
         instructions += "\n" + SAFETY_INSTRUCTIONS
     if evidence.get("growth"):
@@ -410,6 +413,20 @@ def _method_instructions(skills, profile, mode, evidence, valuation, capital_rev
     if committee:
         instructions += "\n" + COMMITTEE_INSTRUCTIONS
     return methods, instructions
+
+
+def dispatch_note(records):
+    """What the company class added to this master's methods, so the methods are read for the evidence they explain."""
+    added = {}
+    for record in records:
+        classes = [CLASSES[name.split(":", 1)[1]] for name in record["conditions"] if name.startswith("class:")]
+        for skill in record.get("skills", {}) if classes else ():
+            added.setdefault(skill, []).extend(label for label in classes if label not in added.get(skill, []))
+    if not added:
+        return ""
+    names = "、".join(f"{skill}（公司类别为{'、'.join(labels)}）" for skill, labels in added.items())
+    return (f"本次研究按公司类别追加了 {names}：用这些方法解读本次证据，写进相关结论和首要缺口。"
+            "只加载了方法和列出的资源，没有加载的交接模板本模式不交付。")
 
 
 def unmet(profile, evidence):
@@ -434,10 +451,12 @@ def build_panel(connection, skills, cik, as_of, mode, members, *, spec=None, acc
         connection, skills, cik, as_of, mode, spec)
     profiles = [profile for profile in profiles if profile.key not in optional or not unmet(profile, evidence)]
     members = tuple(profile.key for profile in profiles)
-    extras = masters.panel_sources(members, mode)
+    # The company class and the other conditions are known now, so their additions decide the extra evidence:
+    # cyclical companies get the cycle records, fast growers and stalwarts the growth history, for every member.
+    met = conditions.met(evidence)
+    extras = masters.panel_sources(members, mode, met)
     kinds = evidence["classification"][0]
-    # Cyclical companies get the cycle records for valuation even when no member asks for them.
-    if "cycle" in extras or "cyclical" in (kinds.get("value") or ()):
+    if "cycle" in extras:
         evidence["cycle"] = cycle.records(connection, cik, cutoff)
     if "growth" in extras:
         evidence["growth"] = growth.measures(connection, cik, cutoff, classification=kinds,
@@ -460,6 +479,8 @@ def build_panel(connection, skills, cik, as_of, mode, members, *, spec=None, acc
         }
         if extras:
             settings["evidence_sources"] = list(extras)
+        if dispatch := profile.dispatch(mode, met):
+            settings["dispatch"] = dispatch
         if committee:
             settings["committee"] = list(members)
         fingerprint_inputs = {"settings": settings, "evidence": evidence, "valuation": valuation}

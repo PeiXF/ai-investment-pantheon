@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 2.7.0 · 2026-12-08
+
+- Dispatch research resources by company class. The conditions table gains one condition per Lynch class (`class:<key>`, read from the `K-` record), and the master registry gains additions: methods and evidence a research adds when the evidence meets a condition. Shared additions apply to every master, and `Master.additions` holds a master's own. A reverse DCF still brings `market-expectations`, now through the same table.
+- Asset plays, turnarounds and cyclicals rest on financial safety, net current asset value and normalized cash, so a `screen` or `moat` research of such a company adds the `financial-forensics` method and its review table, without the valuation handoff. The materials say the added method explains the evidence and that its unloaded handoff is not delivered in this mode.
+- Cyclicals bring the cycle records (`P-`) and fast growers and stalwarts the growth history (`G-`) to every master in every mode. `growth-runway` stays with Buffett's full research, the only memo with a growth range, and loads for every class there, because each valuation scenario takes its growth from that range. A company whose class cannot be placed adds nothing.
+- `codex-prepare` and `committee-prepare` report the company's classes (`classification`) and what each master added and why (`dispatch`, also saved in the memo settings), and the research entry tells the user. `pantheon masters` lists each master's additions. The roadmap records the decisions behind this step, including that cyclicals get no growth band.
 ## [2.6.1](https://github.com/PeiXF/ai-investment-pantheon/releases/tag/v2.6.1) · 2026-12-08
 
 - Fix three gaps in the 2.6.0 evidence found by checking real companies (Coca-Cola, Nucor and NVIDIA, cutoff 2026-12-03). Earnings stability and the dividend record no longer report Graham's reference as not met when the synced annual reports cover fewer years than his period and show no failure: `meets_reference` is now null, the reason says how many years are covered and how to extend them (`sync --archive-since`, and the 10-K text before XBRL data begin around 2009), and reports say the stored reports are not enough to compare. A loss within the covered years, or a reported dividend that is not positive, still fails the reference; a streak that stops at a year without a dividend tag leaves it null and says to check that year's cash flow statement. The growth history names the margin trend "pre-tax margin" when the company reports no operating income (Nucor), as the cycle records already did.

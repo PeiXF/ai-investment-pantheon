@@ -4,10 +4,10 @@ import re
 from pathlib import Path
 
 from .common import load_json
-from .masters import DEFAULT_MASTER, EXPECTATIONS, FINANCE, GROWTH, MASTERS, MOAT, SPECIALISTS, VALUATION
+from .masters import DEFAULT_MASTER, GROWTH, MASTERS, SPECIALISTS, VALUATION
 from .masters import get as master_by_key
 
-PLUGIN_VERSION = "2.6.1"
+PLUGIN_VERSION = "2.7.0"
 # The reviewer that checks each conclusion against the evidence it cites. Only the research entry runs it, between
 # a memo passing its preflight and the memo being saved or compared by the committee chair.
 REVIEW = "evidence-review"
@@ -37,7 +37,6 @@ PLUGIN_NAMES = ("pantheon", "pondux", "ai-buffett")
 # Resources the default master loads in each research mode. Every master declares its own in masters.py.
 MODES = MASTERS[DEFAULT_MASTER].modes
 VALUE_RESOURCES = ["references/dcf.md", "references/method-by-class.md", "assets/valuation-memo.md"]
-EXPECTATION_RESOURCES = ["references/reverse-dcf.md", "assets/expectations-handoff.md"]
 DCF_SCRIPT = "scripts/calculate_dcf.py"
 ENTRY_FILES = ("SKILL.md", "WORKFLOW.md")
 LINK = re.compile(r"\]\(([^\s)#]+)(?:#[^)]*)?\)")
@@ -95,13 +94,14 @@ class Skills:
         }
 
     def for_research(self, mode, *, valuation=False, master=DEFAULT_MASTER, conditions=()):
-        """Methods for one master's research: its plan for the mode, intrinsic-valuation when a scenario file gives a
-        valuation, and market-expectations once the evidence meets the reverse_dcf condition."""
-        selected = dict(master_by_key(master).plan(mode))
+        """Methods for one master's research: its plan for the mode with the additions whose conditions the evidence
+        meets (market-expectations on a reverse DCF, the methods a company class calls for), and intrinsic-valuation
+        when a scenario file gives a valuation."""
+        profile = master_by_key(master)
+        selected = dict(profile.plan(mode))
         if valuation:
             selected[VALUATION] = VALUE_RESOURCES
-        if "reverse_dcf" in conditions:
-            selected[EXPECTATIONS] = EXPECTATION_RESOURCES
+        selected.update(profile.plan_for(mode, frozenset(conditions)))
         return {name: body for skill, resources in selected.items()
                 for name, body in self.bundle(skill, resources).items()}
 

@@ -3,7 +3,9 @@
 Every master shares the SEC evidence pipeline, the core draft fields, storage and the specialist skills. A master
 adds its own skill under skill_resources/masters/<key>/, the research modes it supports with the resources each mode
 loads, and optional draft sections that Python checks, counts toward completeness and renders in the memo. A master
-may also require evidence before joining the default committee, named after research.conditions.CONDITIONS.
+may also require evidence before joining the default committee, named after research.conditions.CONDITIONS, and
+research adds specialist methods and evidence on those conditions: ADDITIONS for every master, Master.additions for
+one. Company classes dispatch this way, e.g. a cyclical company brings the forensic method to a quick screen.
 """
 
 from dataclasses import dataclass
@@ -24,6 +26,41 @@ EVIDENCE_SOURCES = ("proxy", "cycle", "growth")
 # market-expectations joins research only when a verified quote and an expectations block give it a reverse DCF.
 MOAT, FINANCE, VALUATION, EXPECTATIONS, GROWTH = SPECIALISTS = (
     "business-moat", "financial-forensics", "intrinsic-valuation", "market-expectations", "growth-runway")
+EXPECTATION_RESOURCES = ("references/reverse-dcf.md", "assets/expectations-handoff.md")
+
+
+@dataclass(frozen=True)
+class Addition:
+    """Methods and evidence a research adds when the evidence meets any of the conditions in `when`.
+
+    In the listed research modes, skills maps a specialist skill to the resources merged into the master's plan, and
+    sources names extra evidence (EVIDENCE_SOURCES) the research collects. Conditions are named after
+    research.conditions.CONDITIONS; company classes are class:<key>.
+    """
+
+    when: tuple
+    modes: tuple
+    skills: MappingProxyType = MappingProxyType({})
+    sources: tuple = ()
+
+
+def addition(when, modes=RESEARCH_MODES, *, skills=None, sources=()):
+    return Addition(tuple(when), tuple(modes), MappingProxyType({skill: tuple(resources)
+                                                                 for skill, resources in (skills or {}).items()}),
+                    tuple(sources))
+
+
+# Additions for every master. A reverse DCF brings market-expectations. Asset plays, turnarounds and cyclicals rest on
+# financial safety, net current asset value and normalized cash, so a screen or moat research adds the forensic
+# method and its review table (not the valuation handoff). Cyclicals get the cycle records and fast growers and
+# stalwarts the growth history in every mode; growth-runway itself stays with the masters that save a growth range.
+ADDITIONS = (
+    addition(("reverse_dcf",), skills={EXPECTATIONS: EXPECTATION_RESOURCES}),
+    addition(("class:asset_play", "class:turnaround", "class:cyclical"), ("screen", "moat"),
+             skills={FINANCE: ("references/financial-review.md",)}),
+    addition(("class:cyclical",), sources=("cycle",)),
+    addition(("class:fast_grower", "class:stalwart"), sources=("growth",)),
+)
 
 
 def _no_gaps(result):
@@ -69,6 +106,7 @@ class Master:
     evidence pairs an extra evidence source with the research modes that collect it, e.g. ("proxy", ("full",)).
     requires names the conditions the evidence must meet before the master joins the default committee; a user who
     names the master still gets the master, whose sections then say what the missing evidence leaves undecided.
+    additions lists this master's own Additions, applied after the shared ADDITIONS.
     """
 
     key: str
@@ -78,6 +116,7 @@ class Master:
     sections: tuple = ()
     evidence: tuple = ()
     requires: tuple = ()
+    additions: tuple = ()
 
     def sources(self, mode):
         """The extra evidence sources this master collects in a research mode."""
@@ -88,6 +127,41 @@ class Master:
         if mode not in self.modes:
             raise ValueError(f"{self.name}不支持 {mode} 研究模式，可选：{'、'.join(self.modes)}")
         return self.modes[mode]
+
+    def _dispatched(self, mode, met):
+        """The plan for a research mode with the additions whose conditions `met` holds, the extra sources they
+        bring, and a record of each addition that changed something: the conditions it met, the resources it added
+        and the sources it brought."""
+        plan = {skill: list(resources) for skill, resources in self.plan(mode).items()}
+        sources, records = list(self.sources(mode)), []
+        for item in (*ADDITIONS, *self.additions):
+            reasons = [name for name in item.when if name in met]
+            if mode not in item.modes or not reasons:
+                continue
+            record = {"conditions": reasons}
+            for skill, resources in item.skills.items():
+                if added := [resource for resource in resources if resource not in plan.setdefault(skill, [])]:
+                    plan[skill].extend(added)
+                    record.setdefault("skills", {})[skill] = added
+            if fresh := [source for source in item.sources if source not in sources]:
+                sources.extend(fresh)
+                record["sources"] = fresh
+            if len(record) > 1:
+                records.append(record)
+        added = tuple(source for source in sources if source not in self.sources(mode))
+        return {skill: tuple(resources) for skill, resources in plan.items()}, added, records
+
+    def plan_for(self, mode, met=frozenset()):
+        """The plan for a research mode with the additions whose conditions the evidence meets."""
+        return self._dispatched(mode, met)[0]
+
+    def added_sources(self, mode, met=frozenset()):
+        """Extra evidence sources the additions bring beyond this master's own."""
+        return self._dispatched(mode, met)[1]
+
+    def dispatch(self, mode, met=frozenset()):
+        """What the additions changed, for the materials and the memo settings."""
+        return self._dispatched(mode, met)[2]
 
 
 def research_plan(plan):
@@ -257,9 +331,10 @@ def get(key):
     return MASTERS[key]
 
 
-def panel_sources(keys, mode):
-    """Extra evidence a group of masters reads together: every source any of them collects in this mode."""
-    wanted = {source for key in keys for source in get(key).sources(mode)}
+def panel_sources(keys, mode, met=frozenset()):
+    """Extra evidence a group of masters reads together: every source any of them collects in this mode, with the
+    sources the additions bring once the evidence is known to meet their conditions."""
+    wanted = {source for key in keys for source in (*get(key).sources(mode), *get(key).added_sources(mode, met))}
     return tuple(source for source in EVIDENCE_SOURCES if source in wanted)
 
 
@@ -273,5 +348,8 @@ def describe():
              "sections": [section.name for section in master.sections],
              "evidence": {source: list(modes) for source, modes in master.evidence},
              "requires": list(master.requires),
+             "additions": [{"when": list(item.when), "modes": list(item.modes),
+                            "skills": {skill: list(resources) for skill, resources in item.skills.items()},
+                            "sources": list(item.sources)} for item in (*ADDITIONS, *master.additions)],
              "default": master.key == DEFAULT_MASTER}
             for master in MASTERS.values()]
