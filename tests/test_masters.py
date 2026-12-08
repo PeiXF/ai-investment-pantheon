@@ -187,7 +187,7 @@ def test_cli_records_the_master_and_resumes_older_materials_with_buffett(tmp_pat
     assert summary["classification"] == {"labels": [], "status": "missing"}
     assert main(["masters"]) == 0
     listed = {item["key"]: item for item in json.loads(capsys.readouterr().out)}
-    assert {"when": ["class:cyclical"], "modes": list(RESEARCH_MODES), "skills": {}, "sources": ["cycle"]} in \
+    assert {"when": ["class:cyclical", "cycle_unconfirmed"], "modes": list(RESEARCH_MODES), "skills": {}, "sources": ["cycle"]} in \
         listed["munger"]["additions"]
     prepared = json.loads(output.read_text(encoding="utf-8"))
     assert prepared["request"]["master"] == "buffett"
@@ -208,7 +208,7 @@ def test_munger_researches_with_inversion_and_incentives(tmp_path):
     with database(tmp_path / "munger.sqlite3") as connection:
         sync(connection, INITIAL, CIK)
         prepared = codex.prepare(connection, skills, CIK, BEFORE, "full", master="munger")
-        assert prepared["skills"] == ["munger-investing", "business-moat", "financial-forensics"]
+        assert prepared["skills"] == ["munger-investing", "business-moat", "financial-forensics", "industry-research"]
         instructions = prepared["instructions"]
         assert "芒格多元思维研究" in instructions and "## munger-investing/references/inversion.md" in instructions
         assert "必须提交 business_check、inversion 和 incentives 三个字段" in instructions
@@ -314,6 +314,19 @@ def test_classes_combine_and_an_unknown_class_adds_nothing():
     for evidence in ({}, classed(status="missing")):
         for key, mode in SCOPES:
             assert loaded(key, mode, evidence)[:2] == registered(key, mode)
+
+
+def test_unconfirmed_cyclicality_brings_the_cycle_records_to_every_master():
+    evidence = classed("fast_grower")
+    evidence["classification"][0]["notices"] = {"cycle_unconfirmed": "利润率波幅大而收入没有下降"}
+    for key, mode in SCOPES:
+        skills, collected, _ = loaded(key, mode, evidence)
+        # The valuation method is unchanged, so no specialist is added; only the cycle records join.
+        assert skills == registered(key, mode)[0] and collected == registered(key, mode)[1] | {"growth", "cycle"}
+    assert masters.get("munger").dispatch("screen", conditions.met(evidence)) == [
+        {"conditions": ["cycle_unconfirmed"], "sources": ["cycle"]},
+        {"conditions": ["class:fast_grower"], "sources": ["growth"]},
+    ]
 
 
 def test_a_reverse_dcf_adds_market_expectations_through_the_same_table():

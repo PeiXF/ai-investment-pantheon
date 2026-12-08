@@ -176,7 +176,27 @@ CREATE TABLE IF NOT EXISTS committee_member (
     PRIMARY KEY (committee_id, master)
 );
 """
-SCHEMA_VERSION = 9
+# Peer comparison: SEC listings (companies under an SIC code, XBRL frames) cached by the New York date they were
+# fetched, and the peer set saved for one company and cutoff: competitors it names in its 10-K, then SIC peers.
+PEER_SCHEMA = """
+CREATE TABLE IF NOT EXISTS sec_listing (
+    key TEXT NOT NULL,
+    fetched_on TEXT NOT NULL,
+    rows TEXT NOT NULL,
+    source TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    PRIMARY KEY (key, fetched_on)
+);
+CREATE TABLE IF NOT EXISTS peer_set (
+    id INTEGER PRIMARY KEY,
+    cik TEXT NOT NULL REFERENCES company(cik),
+    as_of TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    document TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS peer_set_scope ON peer_set (cik, as_of, id DESC);
+"""
+SCHEMA_VERSION = 10
 
 
 @contextmanager
@@ -220,6 +240,8 @@ def database(path, *, read_only=False):
         if version < 9:
             # Official Treasury yields shared by every company's research; stored once, read by cutoff.
             connection.executescript(f"BEGIN IMMEDIATE; {TREASURY_SCHEMA} PRAGMA user_version = 9; COMMIT;")
+        if version < 10:
+            connection.executescript(f"BEGIN IMMEDIATE; {PEER_SCHEMA} PRAGMA user_version = 10; COMMIT;")
         yield connection
     finally:
         connection.close()

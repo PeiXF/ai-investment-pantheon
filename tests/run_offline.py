@@ -44,7 +44,7 @@ def sample_draft(prepared):
 
 def demo(db):
     env = {key: value for key, value in os.environ.items()
-           if key != "PANTHEON_SKILL_ROOT"}
+           if key != "PANTHEON_SKILL_ROOT"} | {"PANTHEON_DATA_DIR": str(db.parent)}
 
     def cli(*args, draft=None):
         result = subprocess.run(

@@ -27,25 +27,94 @@ def test_sec_contact_defaults_and_overrides(tmp_path, monkeypatch):
     assert cli.sec_client(config.parent).user_agent == "Other Project other@example.com"
 
 
-def test_doctor_checks_each_sec_host_only_when_requested(tmp_path, monkeypatch, capsys):
-    calls = []
+SAMPLE_ACCESSION = "0000320193-24-000123"
+SAMPLE_REPLIES = {
+    "/files/company_tickers.json": {"0": {"cik_str": 320193, "ticker": "AAPL", "title": "Apple Inc."}},
+    "/submissions/CIK0000320193.json": {"cik": "320193", "filings": {"recent": {
+        "accessionNumber": [SAMPLE_ACCESSION], "form": ["10-K"], "filingDate": ["2024-11-01"],
+        "reportDate": ["2024-09-28"], "acceptanceDateTime": ["2024-11-01T06:01:36.000Z"],
+        "primaryDocument": ["aapl-20240928.htm"]}}},
+    "/api/xbrl/companyfacts/CIK0000320193.json": {"cik": 320193, "facts": {"us-gaap": {"Revenues": {"units": {"USD": [
+        {"start": "2023-10-01", "end": "2024-09-28", "val": 391035000000, "accn": SAMPLE_ACCESSION, "form": "10-K",
+         "filed": "2024-11-01"}]}}}}},
+    "/Archives/edgar/data/320193/000032019324000123/aapl-20240928.htm": b"<html>Annual report</html>",
+    "/cgi-bin/browse-edgar?action=getcompany&SIC=3571&owner=include&count=100&start=0&output=atom":
+        b"<feed><entry><title>APPLE INC</title><content><company-info><cik>0000320193</cik>"
+        b"<name>APPLE INC</name></company-info></content></entry></feed>",
+    "/api/xbrl/frames/us-gaap/Revenues/USD/CY2023.json": {"data": [
+        {"cik": 320193, "val": 383285000000, "end": "2023-09-30", "accn": "0000320193-23-000106",
+         "entityName": "Apple Inc."}]},
+}
 
-    def get(client, path):
-        calls.append(path)
-        if path == cli.COMPANY_TICKERS_PATH:
-            raise cli.SecRequestError(f"https://www.sec.gov{path}", "dns", "DNS 解析失败")
-        return {"cik": "0000320193"}
 
-    monkeypatch.setattr(cli.SecHTTP, "get", get)
+class ProbeSec:
+    """Answers each SEC path doctor --check-sec reads; a reply that is an exception is raised."""
+
+    def __init__(self, **changed):
+        self.replies = SAMPLE_REPLIES | changed
+        self.calls = []
+
+    def get(self, path):
+        self.calls.append(path)
+        reply = self.replies[path]
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    get_archive = get_listing = get
+
+
+def test_doctor_checks_every_sec_endpoint_only_when_requested(tmp_path, monkeypatch, capsys):
+    from pantheon.edgar.sec import COMPANY_TICKERS_PATH, SecRequestError
+
+    clients = []
+
+    def client(*_args, **_kwargs):
+        return clients[-1]
+
+    monkeypatch.setattr(cli, "sec_client", client)
     args = ["--data-dir", str(tmp_path), "doctor"]
+    clients.append(ProbeSec())
     assert cli.main(args) == 0
     assert "sec_connection" not in json.loads(capsys.readouterr().out)
-    assert not calls
+    assert not clients[-1].calls
+
+    assert cli.main([*args, "--check-sec"]) == 0
+    checks = json.loads(capsys.readouterr().out)["sec_connection"]
+    assert list(checks) == ["company_directory", "submissions", "company_facts", "filing_document", "sic_listing",
+                            "frames"]
+    assert {name: check["status"] for name, check in checks.items()} == dict.fromkeys(checks, "ok")
+    assert [check["host"] for check in checks.values()] == ["www.sec.gov", "data.sec.gov", "data.sec.gov",
+                                                            "www.sec.gov", "www.sec.gov", "data.sec.gov"]
+    assert checks["filing_document"]["document"] == "/Archives/edgar/data/320193/000032019324000123/aapl-20240928.htm"
+    assert checks["sic_listing"]["companies"] == checks["sic_listing"]["named"] == 1
+    assert checks["frames"]["companies"] == 1 and checks["company_facts"]["observations"] == 1
+    assert sorted(clients[-1].calls) == sorted(SAMPLE_REPLIES)
+
+    # A failed request reports its category; an answer the parsers cannot read is a format change, and checks that
+    # need the filing list are skipped rather than guessed.
+    clients.append(ProbeSec(**{
+        COMPANY_TICKERS_PATH: SecRequestError("https://www.sec.gov" + COMPANY_TICKERS_PATH, "dns", "DNS 解析失败"),
+        "/submissions/CIK0000320193.json": {"cik": "320193", "filings": {}},
+        "/cgi-bin/browse-edgar?action=getcompany&SIC=3571&owner=include&count=100&start=0&output=atom":
+            SecRequestError("https://www.sec.gov/cgi-bin/browse-edgar", "http", "HTTP 403，请核查 SEC 联系方式"),
+        "/api/xbrl/frames/us-gaap/Revenues/USD/CY2023.json": {"data": []},
+    }))
     assert cli.main([*args, "--check-sec"]) == 1
     checks = json.loads(capsys.readouterr().out)["sec_connection"]
-    assert checks["www.sec.gov"]["category"] == "dns"
-    assert checks["data.sec.gov"] == {"status": "ok"}
-    assert len(calls) == 2
+    assert {name: (check["status"], check.get("category")) for name, check in checks.items()} == {
+        "company_directory": ("failed", "dns"), "submissions": ("failed", "format"),
+        "company_facts": ("skipped", None), "filing_document": ("skipped", None),
+        "sic_listing": ("failed", "http"), "frames": ("failed", "format")}
+    assert "recent" in checks["submissions"]["message"] and "403" in checks["sic_listing"]["message"]
+
+
+def test_missing_company_error_names_the_research_library(tmp_path, capsys):
+    assert cli.main(["--data-dir", str(tmp_path), "peers-prepare", "789019", "--as-of", "2026-12-08",
+                     "--cached-only"]) == 1
+    error = capsys.readouterr().err
+    assert f"研究库 {tmp_path / 'research.sqlite3'} 里没有这家公司的申报" in error
+    assert "pantheon sync 0000789019" in error and "--data-dir 或 --db" in error
 
 
 def test_cached_resolve_uses_only_previously_synced_sec_issuers(tmp_path, monkeypatch, capsys):
@@ -111,8 +180,8 @@ def test_chat_contact_choices_and_noninteractive_lookup(tmp_path, monkeypatch, c
     assert cli.sec_client(tmp_path).user_agent == "AI Investment Pantheon next@example.com"
 
 
-@pytest.mark.parametrize("installed", (True, False))
-def test_data_dir_is_pantheon_unless_chosen(tmp_path, monkeypatch, capsys, installed):
+@pytest.mark.parametrize("checkout", (False, True))
+def test_data_dir_is_home_pantheon_unless_chosen(tmp_path, monkeypatch, capsys, checkout):
     from pantheon import cli
 
     home = tmp_path / "home"
@@ -122,9 +191,11 @@ def test_data_dir_is_pantheon_unless_chosen(tmp_path, monkeypatch, capsys, insta
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
     monkeypatch.delenv(cli.DATA_DIR_VARIABLE, raising=False)
-    if not installed:
+    if checkout:
+        # A source checkout shares the user's library instead of keeping its own.
         (source / "pyproject.toml").touch()
-    root = home if installed else source
+        (source / ".pantheon").mkdir()
+    root = home
 
     def data_dir(*args):
         assert cli.main([*args, "storage"]) == 0

@@ -6,7 +6,7 @@ from hashlib import sha256
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, quote, urljoin, urlsplit
 
-from ..common import canonical, digest, now
+from ..common import canonical, digest, missing_company, now
 from .dimensions import fetch_instances
 from .facts import ANNUAL_FORMS, QUARTERLY_FORMS, filings_at, later_period, latest_period_filings
 from .sec import (ACCESSION, ARCHIVE_PATH, EARNINGS_FORMS, EVENT_ITEMS, PERIODIC_FORMS, PROXY_FORMS, cik_number,
@@ -132,6 +132,13 @@ PROXY_TOPICS = (
 )
 ANNUAL_BUSINESS = re.compile(r"^(?:item\s+1\b|business overview\b)", re.IGNORECASE)
 ANNUAL_RISK = re.compile(r"^(?:item\s+1a\b|risk factors\b)", re.IGNORECASE)
+# Where an annual report names its competitors, for the peer list an agent writes before research (research.peers).
+COMPETITION_PASSAGES = 8
+COMPETITION_HEADING_LENGTH = 60
+COMPETITOR_CUES = ("competitors include", "competitors are", "competitors such as", "competitors, including",
+                   "compete with", "compete against", "competing with", "competition from", "principal competitors",
+                   "primary competitors", "major competitors", "main competitors", "our competitors",
+                   "significant competitors", "key competitors")
 ANNUAL_TOPICS = (
     (ANNUAL_BUSINESS, ("direct customer", "direct sales", "customers include", "end customer", "sell to",
                        "revenue from", "purchase from us", "distributors", "channel partners")),
@@ -534,7 +541,7 @@ def fetch_filing_text(connection, client, cik, as_of, mode, *, accessions=(), re
     cik = cik_number(cik)
     company = connection.execute("SELECT dataset FROM company WHERE cik = ?", (cik,)).fetchone()
     if not company:
-        raise ValueError(f"没有这家公司的申报，请先运行 pantheon sync {cik}")
+        raise missing_company(connection, cik)
     if company["dataset"] != client.dataset:
         raise ValueError("离线样本与 SEC 正式披露原文需要使用不同数据库")
     requested = tuple(dict.fromkeys(accessions))
@@ -593,6 +600,51 @@ def _excerpt(filing, role, document, block):
         # Exhibits are material the company publishes itself; the filing's own documents are tier 1.
         "tier": 2 if role == "exhibit" else 1,
     }
+
+
+def cache_annual_report(connection, client, cik, as_of):
+    """The original annual report visible at the cutoff, with its documents fetched and cached when a client is
+    given. Returns the filing (None without one) and the documents that failed to load."""
+    cik = cik_number(cik)
+    annual = annual_text_filings(filings_at(connection, cik, as_of))
+    if not annual:
+        return None, []
+    filing = annual[0]
+    if client is None:
+        return filing, []
+    company = connection.execute("SELECT dataset FROM company WHERE cik = ?", (cik,)).fetchone()
+    if company["dataset"] != client.dataset:
+        raise ValueError("离线样本与 SEC 正式披露原文需要使用不同数据库")
+    return filing, _cache_documents(connection, client, cik, filing, False)[1]
+
+
+def _competition_heading(block):
+    text = block["text"].casefold()
+    return len(text) <= COMPETITION_HEADING_LENGTH and "competition" in text
+
+
+def competition_passages(connection, cik, filing, limit=COMPETITION_PASSAGES):
+    """Passages of an annual report most likely to name competitors, in document order.
+
+    A paragraph scores for every competitor cue it contains, for following a short "Competition" heading and for
+    sitting in Item 1; one that never mentions competition counts only right under such a heading.
+    """
+    cached = _cache_row(connection, cik_number(cik), filing["accession"])
+    document = json.loads(cached["documents"]).get("primary") if cached else None
+    if not document:
+        return []
+    blocks = document["blocks"]
+    scored = []
+    for index, block in enumerate(blocks):
+        text = block["text"].casefold()
+        follows = index > 0 and _competition_heading(blocks[index - 1])
+        if _competition_heading(block) or not ("compet" in text or follows):
+            continue
+        score = (3 * sum(cue in text for cue in COMPETITOR_CUES) + 2 * follows
+                 + bool(ANNUAL_BUSINESS.match(block["section"])) + ("compet" in text))
+        scored.append((score, index, block))
+    chosen = sorted(sorted(scored, key=lambda item: (-item[0], item[1]))[:limit], key=lambda item: item[1])
+    return [_excerpt(filing, "primary", document, block) for _, _, block in chosen]
 
 
 def excerpt_bytes(excerpt):

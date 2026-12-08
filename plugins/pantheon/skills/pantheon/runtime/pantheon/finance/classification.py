@@ -4,6 +4,11 @@ The categories guide which valuation method fits; they are not a judgment of the
 several. Lynch gives growth ranges as rough guides (slow growers about 2–4% a year, stalwarts 10–12%, fast growers
 20–25%); this module turns them into contiguous bands with the boundaries set in THRESHOLDS, and every result states
 the thresholds it used so a later calibration on SEC cross-sections can replace them.
+
+Growth bands read the latest GROWTH_YEARS fiscal years. The cyclical test reads up to CYCLE_YEARS, as full-cycle
+normalized cash does, since one downturn in six years is easy to miss. A wide margin swing without a revenue decline
+(NVIDIA's, say) does not make a company cyclical; the record then carries a notice that cyclicality is unconfirmed,
+and every master reads the cycle records.
 """
 
 from datetime import date
@@ -18,7 +23,9 @@ OPERATING_INCOME = "OperatingIncomeLoss"
 # Operating income, or pre-tax income for companies that do not report it, as the other measures do.
 MARGIN_SOURCES = ((OPERATING_INCOME, "营业利润率"), *((tag, "税前利润率") for tag in PRETAX_INCOME))
 SHARE_TAGS = (("dei", "EntityCommonStockSharesOutstanding"), ("us-gaap", "CommonStockSharesOutstanding"))
-MAX_YEARS = 6
+GROWTH_YEARS = 6
+CYCLE_YEARS = 10
+MAX_YEARS = CYCLE_YEARS
 MIN_YEARS = 3
 CLASSES = {
     "slow_grower": "缓慢增长", "stalwart": "稳定增长", "fast_grower": "快速增长",
@@ -31,15 +38,27 @@ THRESHOLDS = {
     "fast_min_growth": "0.16",
     "cyclical_min_margin_range": "0.10",
     "cyclical_min_revenue_decline": "0.10",
+    # A margin swing this wide with too small a revenue decline is noted as unconfirmed cyclicality.
+    "cycle_notice_min_margin_range": "0.20",
     "turnaround_loss_lookback_years": 2,
     "asset_play_min_book_to_market": "1.0",
 }
-METHOD = ("林奇六类：按净利润复合增长（首末年利润不全为正时按收入）分缓慢增长、稳定增长、快速增长，周期型不分增长档；营业利润率（未申报营业利润时用税前利润率）波幅和收入最大降幅判断周期型；"
-          "最近一年由亏转盈判断困境反转；账面净资产不低于市值判断资产型，后者需要已核实报价")
+METHOD = (f"林奇六类：按最近 {GROWTH_YEARS} 个财年的净利润复合增长（首末年利润不全为正时按收入）分缓慢增长、稳定增长、快速增长，"
+          f"周期型不分增长档；最多 {CYCLE_YEARS} 个财年的营业利润率（未申报营业利润时用税前利润率）波幅和收入最大降幅判断周期型，"
+          "利润率波幅大而收入降幅不够时写明周期性未确认；最近一年由亏转盈判断困境反转；账面净资产不低于市值判断资产型，后者需要已核实报价")
+CYCLE_UNCONFIRMED = "cycle_unconfirmed"
 
 
 def _ratio(value):
     return format(value.quantize(Decimal("0.000001")), "f")
+
+
+def _percent(value):
+    return f"{Decimal(value) * 100:.0f}%"
+
+
+def _points(value):
+    return f"{Decimal(value) * 100:.0f}"
 
 
 def annual_rows(connection, cik, cutoff):
@@ -118,10 +137,13 @@ def _growth_class(growth):
 def classify(connection, cik, cutoff, *, quote=None):
     """One K- record. `quote` is a verified Q- record; without it the asset test reports the price as unverified."""
     annual, instant = annual_rows(connection, cik, cutoff)
-    revenue_tag, revenue = revenue_series(annual)
-    ends = list(reversed(consecutive(revenue)))
+    revenue_tag, revenue = revenue_series(annual, CYCLE_YEARS)
+    cycle_ends = list(reversed(consecutive(revenue, CYCLE_YEARS)))
+    ends = cycle_ends[-GROWTH_YEARS:]
     net_income = annual.get(("us-gaap", NET_INCOME), {})
-    inputs, metrics, basis, classes = [], {"fiscal_years": ends, "revenue_tag": revenue_tag}, {}, []
+    inputs, metrics, basis, classes = [], {"fiscal_years": ends, "cycle_fiscal_years": cycle_ends,
+                                           "revenue_tag": revenue_tag}, {}, []
+    notices = {}
     record = {"label": "公司类别", "kind": "lynch_classification", "unit": "classes", "method": METHOD,
               "thresholds": dict(THRESHOLDS), "book_ranges": {key: list(value) for key, value in BOOK_RANGES.items()},
               "tier": 1}
@@ -134,7 +156,7 @@ def classify(connection, cik, cutoff, *, quote=None):
 
     years = len(ends) - 1
     sales = [Decimal(revenue[end]["value"]) for end in ends]
-    inputs.extend(compact_fact(revenue[end]) for end in ends)
+    inputs.extend(compact_fact(revenue[end]) for end in cycle_ends)
     revenue_cagr = _cagr(sales[0], sales[-1], years)
     profits = [Decimal(net_income[end]["value"]) if end in net_income else None for end in ends]
     inputs.extend(compact_fact(net_income[end]) for end in ends if end in net_income)
@@ -143,21 +165,29 @@ def classify(connection, cik, cutoff, *, quote=None):
                    earnings_cagr=_ratio(earnings_cagr) if earnings_cagr is not None else None,
                    net_income=[None if value is None else str(value) for value in profits])
 
-    margin_tag, margin_label, operating = margin_source(annual, ends)
-    margins = [Decimal(operating[end]["value"]) / sales[index]
-               for index, end in enumerate(ends) if end in operating and sales[index] > 0]
-    inputs.extend(compact_fact(operating[end]) for end in ends if end in operating)
-    declines = [sales[index] / sales[index - 1] - 1 for index in range(1, len(sales)) if sales[index - 1] > 0]
+    cycle_sales = [Decimal(revenue[end]["value"]) for end in cycle_ends]
+    margin_tag, margin_label, operating = margin_source(annual, cycle_ends)
+    margins = [Decimal(operating[end]["value"]) / cycle_sales[index]
+               for index, end in enumerate(cycle_ends) if end in operating and cycle_sales[index] > 0]
+    inputs.extend(compact_fact(operating[end]) for end in cycle_ends if end in operating)
+    declines = [cycle_sales[index] / cycle_sales[index - 1] - 1
+                for index in range(1, len(cycle_sales)) if cycle_sales[index - 1] > 0]
     worst = min(declines, default=None)
     margin_range = max(margins) - min(margins) if len(margins) >= MIN_YEARS else None
     metrics.update(margin_tag=margin_tag,
                    operating_margin_range=_ratio(margin_range) if margin_range is not None else None,
                    largest_revenue_change=_ratio(worst) if worst is not None else None)
-    if (margin_range is not None and worst is not None
-            and margin_range >= Decimal(THRESHOLDS["cyclical_min_margin_range"])
-            and -worst >= Decimal(THRESHOLDS["cyclical_min_revenue_decline"])):
+    span = f"{cycle_ends[0]} 至 {cycle_ends[-1]} 共 {len(cycle_ends)} 个财年"
+    fell = worst is not None and -worst >= Decimal(THRESHOLDS["cyclical_min_revenue_decline"])
+    if margin_range is not None and fell and margin_range >= Decimal(THRESHOLDS["cyclical_min_margin_range"]):
         classes.append("cyclical")
-        basis["cyclical"] = (f"{margin_label}波幅 {margin_range * 100:.1f} 个百分点，收入最大同比降幅 {-worst * 100:.1f}%")
+        basis["cyclical"] = f"{span}中{margin_label}波幅 {margin_range * 100:.1f} 个百分点，收入最大同比降幅 {-worst * 100:.1f}%"
+    elif margin_range is not None and margin_range >= Decimal(THRESHOLDS["cycle_notice_min_margin_range"]):
+        change = ("收入没有下降过" if worst is None or worst >= 0
+                  else f"收入最大同比降幅 {-worst * 100:.1f}%，未达 {_percent(THRESHOLDS['cyclical_min_revenue_decline'])}")
+        notices[CYCLE_UNCONFIRMED] = (f"{span}中{margin_label}波幅 {margin_range * 100:.1f} 个百分点，不低于 "
+                                      f"{_points(THRESHOLDS['cycle_notice_min_margin_range'])} 个百分点，但{change}，"
+                                      "周期性未确认：周期位置（P-）随材料提供，估值方法不变")
 
     growth, growth_basis = (earnings_cagr, "earnings") if earnings_cagr is not None else (revenue_cagr, "revenue")
     if growth is not None:
@@ -197,8 +227,8 @@ def classify(connection, cik, cutoff, *, quote=None):
         **record, "id": "K-" + digest({"cik": cik, "inputs": ids, "thresholds": THRESHOLDS})[:16],
         "value": classes, "labels": [CLASSES[key] for key in classes], "status": status,
         "code": "classified" if status == "ok" else "growth_unavailable",
-        "reason": "；".join(basis.values()) or "首末年收入不全为正，无法计算增长",
-        "metrics": metrics, "basis": basis, "inputs": ids, "available_at": available,
+        "reason": "；".join([*basis.values(), *notices.values()]) or "首末年收入不全为正，无法计算增长",
+        "metrics": metrics, "basis": basis, "notices": notices, "inputs": ids, "available_at": available,
     }
 
 

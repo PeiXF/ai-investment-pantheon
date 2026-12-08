@@ -1,7 +1,7 @@
 """Index the evidence saved with a Codex research memo."""
 
 EVIDENCE_COLLECTIONS = ("passages", "facts", "filings", "calculations", "capital_checks", "segment_facts", "market",
-                        "classification", "expectations", "cycle", "safety", "growth")
+                        "classification", "expectations", "cycle", "safety", "growth", "peers")
 TIER_LABELS = {1: "一级", 2: "二级", 3: "三级"}
 # Passage labels of material the company publishes itself, kept for memos saved before passages carried a tier.
 COMPANY_MATERIAL_LABELS = {"业绩附件", "申报附件"}

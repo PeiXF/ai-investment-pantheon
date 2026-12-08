@@ -221,6 +221,33 @@ def attach_growth(valuation, connection, cik, cutoff):
                                 "implied_growth": format(implied.quantize(Decimal("0.000001")), "f")}
 
 
+# A cyclical company's cautious and base scenarios take the low and mid cases of the growth range and may not start
+# above full-cycle normalized cash; the optimistic (high) case may, as a stated boom assumption.
+NORMAL_CASES = ("low", "mid")
+
+
+def attach_cycle(valuation, classification, records):
+    """Hold a cyclical company's cautious and base scenarios to its full-cycle normalized cash (a P- record)."""
+    if not valuation or "cyclical" not in set((classification or {}).get("value") or ()):
+        return
+    normalized = _ready(records, "cycle_normalized")
+    if normalized is None:
+        return
+    ceiling = Decimal(normalized["value"])
+    for item in valuation["scenarios"]:
+        basis = item["growth_basis"]
+        if basis["status"] != "sourced":
+            continue
+        above = Decimal(basis["base_cash_flow"]) > ceiling
+        if above and basis["case"] in NORMAL_CASES:
+            raise ValueError(f"情景「{item['name']}」取增长区间的{runway.CASES[basis['case']]}，基期现金 "
+                             f"{basis['base_cash_flow']} 高于全周期正常化现金 {normalized['value']}（{normalized['id']}）："
+                             "周期型公司的审慎和基准情景不能以高位现金为常态。请把基期现金降到正常化现金以内，"
+                             "或改用高档情景并写明景气假设")
+        item["growth_basis"] = {**basis, "normalized_id": normalized["id"], "normalized_cash": normalized["value"],
+                                "boom": above}
+
+
 def _ready(records, kind=None):
     return next((row for row in records or () if row.get("status") == "ok" and (kind is None or row.get("kind") == kind)),
                 None)
@@ -246,13 +273,10 @@ def valuation_gaps(valuation, classification, evidence=None):
         normalized = _ready(evidence.get("cycle"), "cycle_normalized")
         if normalized is None:
             gaps.append("周期型公司须按全周期正常化现金估值，缺少正常化现金计算（P-），DCF 结果只作指定情景参考")
+        # Scenarios that start above normalized cash were refused or marked as a boom by attach_cycle.
         for item in valuation["scenarios"] if normalized else ():
-            base = item.get("growth_basis", {}).get("base_cash_flow")
-            if base is None:
-                gaps.append(f"情景「{item['name']}」须在 growth_basis 写明基期现金，周期型公司的基期现金不能高于全周期正常化现金")
-            elif Decimal(base) > Decimal(normalized["value"]):
-                gaps.append(f"情景「{item['name']}」的基期现金高于全周期正常化现金（{normalized['id']}），"
-                            "周期型公司的估值不能以高位现金为常态")
+            if item.get("growth_basis", {}).get("base_cash_flow") is None:
+                gaps.append(f"情景「{item['name']}」须在 growth_basis 写明基期现金，周期型公司的审慎和基准情景不能高于全周期正常化现金")
     if "asset_play" in classes:
         ncav = next((row for row in evidence.get("safety") or () if row["metric"] == "ncav"), None)
         if ncav is None:

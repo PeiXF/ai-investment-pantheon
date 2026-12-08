@@ -3,8 +3,13 @@
 Graham asked whether a company could come through bad years: a strong current position, long-term debt no larger
 than working capital, earnings and dividends without interruption, and, for bargains, a price below what the current
 assets alone would return after every liability. This module computes those measures; it does not decide whether
-the company is safe. The thresholds Graham gave for the defensive investor are kept as references beside each value,
-never as rules, and XBRL data reach back only to about 2009, so every record states the years it covers.
+the company is safe. Graham's thresholds are kept as references beside each value, never as rules, each with the
+investor it was meant for: the first four are his tests for the defensive investor, the two-thirds of net current asset
+value is his bargain test for the enterprising investor. XBRL data reach back only to about 2009, so every record
+states the years it covers.
+
+The chapters were checked against public secondary sources, not the book's text: references name the book, edition
+and chapter, never quote it, and say where the chapter or page is still to be checked.
 """
 
 from decimal import Decimal
@@ -26,14 +31,24 @@ LONG_TERM_DEBT_TOTAL, LONG_TERM_DEBT_CURRENT = "LongTermDebt", "LongTermDebtCurr
 INTEREST = ("InterestExpense", "InterestExpenseNonoperating", "InterestExpenseDebt", "InterestAndDebtExpense")
 DIVIDENDS = ("PaymentsOfDividendsCommonStock", "PaymentsOfDividends", "DividendsCommonStockCash",
              "DividendsCommonStock")
-SOURCE = "Benjamin Graham, The Intelligent Investor（防御型投资者的选股标准，页码待核对）"
-# Graham's figures for the defensive investor, shown beside each value for reference only.
+BOOK = "Benjamin Graham，The Intelligent Investor，第四版修订本（1973）"
+DEFENSIVE = "防御型投资者"
+ENTERPRISING = "积极型投资者"
+DEFENSIVE_SOURCE = f"{BOOK}，第 14 章「防御型投资者的选股」，工业企业的标准；页码待补"
+BARGAIN_SOURCE = ("Benjamin Graham，The Intelligent Investor，积极型投资者的廉价股（以净流动资产价值衡量）；三分之二的比例见于 "
+                  "1949 年初版，第四版修订本（1973）中的章节待核对，页码待补")
+# Graham's figures, shown beside each value for reference only, with the investor each was meant for.
 REFERENCES = {
-    "current_ratio": {"value": "2", "text": "流动资产不低于流动负债的两倍", "source": SOURCE},
-    "working_capital_to_long_term_debt": {"value": "1", "text": "长期债务不超过营运资金", "source": SOURCE},
-    "earnings_stability": {"value": "10", "text": "过去十年每年都有盈利", "source": SOURCE},
-    "dividend_record": {"value": "20", "text": "至少连续二十年不间断派息", "source": SOURCE},
-    "price_to_ncav": {"value": "0.667", "text": "价格不高于净流动资产价值的三分之二", "source": SOURCE},
+    "current_ratio": {"value": "2", "text": "流动资产不低于流动负债的两倍", "investor": DEFENSIVE,
+                      "source": DEFENSIVE_SOURCE},
+    "working_capital_to_long_term_debt": {"value": "1", "text": "长期债务不超过营运资金", "investor": DEFENSIVE,
+                                          "source": DEFENSIVE_SOURCE},
+    "earnings_stability": {"value": "10", "text": "过去十年每年都有盈利", "investor": DEFENSIVE,
+                           "source": DEFENSIVE_SOURCE},
+    "dividend_record": {"value": "20", "text": "至少连续二十年不间断派息", "investor": DEFENSIVE,
+                        "source": DEFENSIVE_SOURCE},
+    "price_to_ncav": {"value": "0.667", "text": "价格不高于净流动资产价值的三分之二", "investor": ENTERPRISING,
+                      "source": BARGAIN_SOURCE},
 }
 LABELS = {
     "current_ratio": "流动比率", "working_capital_to_long_term_debt": "营运资金÷长期债务",

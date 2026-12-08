@@ -5,7 +5,7 @@
 <p align="center"><strong>多元投资视角，同一套证据标准。</strong></p>
 <p align="center">借鉴沃伦·巴菲特、查理·芒格等投资大师公开研究方法的 AI 投资委员会。<br>以 SEC 披露为证据，以可复算的财务分析为基础。</p>
 <p align="center">
-  <a href="CHANGELOG.md"><img alt="Version 2.7.0" src="https://img.shields.io/badge/Version-2.7.0-CFA15B"></a>
+  <a href="CHANGELOG.md"><img alt="Version 2.8.0" src="https://img.shields.io/badge/Version-2.8.0-CFA15B"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-142821"></a>
   <a href="#python-cli"><img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10%2B-CFA15B"></a>
   <a href="#codex-marketplace"><img alt="Codex" src="https://img.shields.io/badge/Codex-plugin-142821"></a>
@@ -99,7 +99,7 @@ pantheon storage
 | :--- | :--- | :--- |
 | **沃伦·巴菲特** | 企业所有者视角、现金创造与资本配置 | 已支持 |
 | **查理·芒格** | 能力圈、逆向思考、激励和误判 | 已支持 |
-| **霍华德·马克斯** | 第二层思维、风险即永久损失、上下行不对称和公司自身的周期位置 | 已支持；有已核实报价时加入默认委员会 |
+| **霍华德·马克斯** | 第二层思维、风险即永久损失、上下行不对称，以及公司和行业所处的周期位置 | 已支持；有已核实报价时加入默认委员会 |
 
 大师 Skill 借鉴公开投资方法，并非投资人本人。各位大师按研究模式调用以下共享专业 Skill：
 
@@ -110,6 +110,7 @@ pantheon storage
 | [`intrinsic-valuation`](pantheon/skill_resources/specialists/) | DCF、敏感性和安全边际 |
 | [`market-expectations`](pantheon/skill_resources/specialists/) | 价格隐含的预期，与历史增长和增长区间对照 |
 | [`growth-runway`](pantheon/skill_resources/specialists/) | 增长来源、再投资回报和交给估值的三档增速 |
+| [`industry-research`](pantheon/skill_resources/specialists/) | 与年报点名的对手和同 SIC 同行比较，以及行业所处的周期位置 |
 
 [大师 Skill](pantheon/skill_resources/masters/) · [投资委员会工作流](docs/usage.md#投资委员会)
 
@@ -192,7 +193,7 @@ claude plugin update pantheon@pantheon
 
 工作区统一安装由管理员同步 Marketplace；本地 Marketplace 用户先更新原始源码目录。更新时保留原数据目录。
 
-新安装默认使用 `~/.pantheon/`，源码目录直接运行使用 `.pantheon/`。用 `pantheon storage` 核对路径，或通过 `PANTHEON_DATA_DIR`、`--data-dir` 指定数据目录。[数据恢复](docs/usage.md#持久数据与恢复研究)
+默认使用 `~/.pantheon/`，源码目录、安装包和插件共用这一处。用 `pantheon storage` 核对路径，或通过 `PANTHEON_DATA_DIR`、`--data-dir` 指定数据目录。[数据恢复](docs/usage.md#持久数据与恢复研究)
 
 <details>
 <summary><strong>进阶 CLI 示例：真实 SEC 数据、批量筛查与监测</strong></summary>
