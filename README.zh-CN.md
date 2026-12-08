@@ -192,32 +192,7 @@ claude plugin update pantheon@pantheon
 
 工作区统一安装由管理员同步 Marketplace；本地 Marketplace 用户先更新原始源码目录。旧独立 Codex Skill 应移除。更新时保留原数据目录。
 
-### 从 Pondux 迁移
-
-<details>
-<summary><strong>已有用户迁移命令</strong></summary>
-
-插件和 Marketplace 已更名为 `pantheon`，旧版 `pondux@pondux` 不会自动迁移至新名称。
-
-```sh
-codex plugin marketplace add PeiXF/ai-investment-pantheon --ref main
-codex plugin add pantheon@pantheon
-codex plugin remove pondux@pondux
-codex plugin marketplace remove pondux
-```
-
-```sh
-claude plugin marketplace add PeiXF/ai-investment-pantheon
-claude plugin install pantheon@pantheon
-claude plugin uninstall pondux@pondux
-claude plugin marketplace remove pondux
-```
-
-CLI 用户使用新虚拟环境或先卸载旧包 `pondux` 或 `ai-buffett-agent`，将脚本中的 `pondux`、`buffett` 更换为 `pantheon`。
-
-</details>
-
-新安装默认使用 `~/.pantheon/`，源码目录直接运行使用 `.pantheon/`。新目录无数据时，可继续使用 `~/.pondux/` 或 `~/.ai-buffett/`。用 `pantheon storage` 核对路径，或通过 `PANTHEON_DATA_DIR`、`--data-dir` 指定数据目录；旧 `PONDUX_*`、`BUFFETT_*` 环境变量仍可使用。[数据恢复](docs/usage.md#持久数据与恢复研究)
+新安装默认使用 `~/.pantheon/`，源码目录直接运行使用 `.pantheon/`。用 `pantheon storage` 核对路径，或通过 `PANTHEON_DATA_DIR`、`--data-dir` 指定数据目录。[数据恢复](docs/usage.md#持久数据与恢复研究)
 
 <details>
 <summary><strong>进阶 CLI 示例：真实 SEC 数据、批量筛查与监测</strong></summary>
