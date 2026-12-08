@@ -61,7 +61,7 @@
 | 4 | 2.5.0 | `cycle.py`、`Master.requires` 与按证据加载的通用条件、`marks-investing` 0.1 及盲评评分项 | 马克斯暂不加载 `industry-research`；周期位置只比公司自身历史；不对称暂不引用财务安全指标 | 已合并（2.5.0），随 v2.5.0 发布 |
 | 5 | 2.6.0 | `safety.py`、`growth.py`、`financial-forensics` 0.3、`growth-runway` 0.1、`business-moat` 0.3 | 另加 `intrinsic-valuation` 0.4（增长区间取自 `growth-runway`，资产型用净流动资产价值，周期型用全周期正常化）和 `market-expectations` 0.1.1（与增长区间比较）。估值在准备材料时复算，增长区间在撰稿时才写出，所以区间先保存在底稿的 `growth_runway`，以后的情景文件用 `growth_basis` 按底稿编号引用，Python 核对现金路径的年增速落在区间内；巴菲特在 `full` 模式加载 `growth-runway`（0.4.5）；全周期正常化现金并入 `P-`，周期型公司不论哪位大师都带这组记录 | 已合并（2.6.0），随 v2.6.0 发布；核对真实公司时修了参照对照和利润率名称三处（2.6.1） |
 | 6 | 2.7.0 | 按公司类别调度：`masters.py` 增加按类别追加的资源，入口读取 `research.classification` | 复用第 4 步的加载条件 | 已合并（2.7.0），随 v2.7.0 发布 |
-| 7a | 2.8.0 | 2026-12-08 定下的三处改动（见下）；`edgar/industry.py` 同 SIC 名单和 frames 排序，`research/peers.py` 的 `peers-prepare`、`peers-save`，`finance/peers.py` 同行对比（`N-`），`industry-research` 0.1 | 同行逐家同步、按截止时点取数，frames 只用来给同 SIC 候选排序；点名对手由 Agent 列名、Python 核对；芒格和马克斯在 `full` 加载 `industry-research`，巴菲特由 `business-moat` 引用 `N-`（0.4）；马克斯的周期位置有行业位置时须引用 `N-` | 已实现，待审阅提交；SEC 线上格式已核对，可口可乐试跑发现的三处问题已修（见下） |
+| 7a | 2.8.0 | 2026-12-08 定下的三处改动（见下）；`edgar/industry.py` 同 SIC 名单和 frames 排序，`research/peers.py` 的 `peers-prepare`、`peers-save`，`finance/peers.py` 同行对比（`N-`），`industry-research` 0.1 | 同行逐家同步、按截止时点取数，frames 只用来给同 SIC 候选排序；点名对手由 Agent 列名、Python 核对；芒格和马克斯在 `full` 加载 `industry-research`，巴菲特由 `business-moat` 引用 `N-`（0.4）；马克斯的周期位置有行业位置时须引用 `N-` | 已合并（2.8.0），随 v2.8.0 发布；SEC 线上格式已核对，可口可乐试跑发现的三处问题已修（见下） |
 | 7b | 2.9.0 | 全市场 frames 样本（沿用 `edgar/industry.py` 的 frames 读取和缓存）和基准概率（`B-`）、林奇分类门槛校准、`market-expectations` 0.2 | 林奇门槛先测量分位，用户看过再定 | 待开始 |
 | 8 | 待定 | Codex 委员会隔离：每位委员和每次复核各用一次独立的 `codex exec` 运行 | 由第 1 步的决策移入 | 待开始 |
 
