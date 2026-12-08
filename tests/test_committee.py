@@ -97,7 +97,7 @@ def test_members_share_one_evidence_package(tmp_path, proxy_fixture):
     assert "inversion 回答" in munger.instructions and "owner_earnings 在有证据时" not in munger.instructions
     for key, task in tasks.items():
         assert task.settings["master"] == key and task.settings["backend"] == "committee"
-        assert task.settings["committee"] == list(PANEL) and task.settings["evidence_sources"] == ["proxy", "growth"]
+        assert task.settings["committee"] == list(PANEL) and task.settings["evidence_sources"] == ["proxy", "growth", "peers"]
     assert solo.settings["backend"] == "codex" and "committee" not in solo.settings
     assert buffett.fingerprint != munger.fingerprint != solo.fingerprint
 
@@ -231,7 +231,7 @@ def test_databases_from_before_committees_gain_the_committee_tables(tmp_path, pr
         with database(path, read_only=True):
             pass
     with database(path) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 9
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 10
         tables = {row["name"] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         assert {"committee", "committee_member"} <= tables
         assert committee.prepare(connection, Skills(), CIK, AS_OF, "full", None)["status"] == "ready"

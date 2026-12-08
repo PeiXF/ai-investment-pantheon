@@ -30,8 +30,9 @@ SOURCE_FIELDS = ("accession", "tag", "form", "formula", "unit", "start", "end", 
                  "available_at", "ambiguous", "source", "filing_source", "label", "locator", "text", "inputs", "members")
 SOURCE_COLLECTIONS = ("filings", "facts", "calculations", "passages", "segment_facts", "capital_checks")
 # Computed records keep all their fields: capital checks, the quote, class, reverse DCF, cycle position, financial
-# safety and growth history.
-COMPUTED_COLLECTIONS = ("capital_checks", "market", "classification", "expectations", "cycle", "safety", "growth")
+# safety, growth history and peer comparison.
+COMPUTED_COLLECTIONS = ("capital_checks", "market", "classification", "expectations", "cycle", "safety", "growth",
+                        "peers")
 
 
 def rubric(master=DEFAULT_MASTER):

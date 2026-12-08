@@ -21,12 +21,16 @@ RESEARCH_MODES = ("screen", "moat", "financial", "full")
 # Evidence beyond what every research mode collects. "proxy" adds the newest definitive proxy statement (DEF 14A):
 # executive pay design, performance metrics and related-person transactions. "cycle" adds where the latest margin and
 # return sit in the company's own history and the full-cycle normalized cash (P-); cyclical companies get it too.
-# "growth" adds the growth history (G-) that growth-runway reads.
-EVIDENCE_SOURCES = ("proxy", "cycle", "growth")
+# "growth" adds the growth history (G-) that growth-runway reads. "peers" adds the peer comparison (N-) over the peer
+# set saved with peers-save: competitors named in the annual report, then SIC peers. Only moat and full research
+# collect it, so a quick screen stays light.
+EVIDENCE_SOURCES = ("proxy", "cycle", "growth", "peers")
 # market-expectations joins research only when a verified quote and an expectations block give it a reverse DCF.
-MOAT, FINANCE, VALUATION, EXPECTATIONS, GROWTH = SPECIALISTS = (
-    "business-moat", "financial-forensics", "intrinsic-valuation", "market-expectations", "growth-runway")
+MOAT, FINANCE, VALUATION, EXPECTATIONS, GROWTH, INDUSTRY = SPECIALISTS = (
+    "business-moat", "financial-forensics", "intrinsic-valuation", "market-expectations", "growth-runway",
+    "industry-research")
 EXPECTATION_RESOURCES = ("references/reverse-dcf.md", "assets/expectations-handoff.md")
+INDUSTRY_RESOURCES = ("references/peer-comparison.md",)
 
 
 @dataclass(frozen=True)
@@ -54,11 +58,12 @@ def addition(when, modes=RESEARCH_MODES, *, skills=None, sources=()):
 # financial safety, net current asset value and normalized cash, so a screen or moat research adds the forensic
 # method and its review table (not the valuation handoff). Cyclicals get the cycle records and fast growers and
 # stalwarts the growth history in every mode; growth-runway itself stays with the masters that save a growth range.
+# A margin swing too wide to ignore, without the revenue decline that confirms a cycle, brings the cycle records too.
 ADDITIONS = (
     addition(("reverse_dcf",), skills={EXPECTATIONS: EXPECTATION_RESOURCES}),
     addition(("class:asset_play", "class:turnaround", "class:cyclical"), ("screen", "moat"),
              skills={FINANCE: ("references/financial-review.md",)}),
-    addition(("class:cyclical",), sources=("cycle",)),
+    addition(("class:cyclical", "cycle_unconfirmed"), sources=("cycle",)),
     addition(("class:fast_grower", "class:stalwart"), sources=("growth",)),
 )
 
@@ -257,7 +262,8 @@ BUFFETT = Master(
         Section("growth_runway", runway.TITLE, runway.INSTRUCTIONS, runway.check, modes=frozenset({"full"}),
                 gaps=runway.gaps, render=runway.render, statements=runway.statements),
     ),
-    evidence=(("growth", ("full",)),),
+    # Buffett reads the peer comparison through business-moat: does the advantage earn more than the peers?
+    evidence=(("growth", ("full",)), ("peers", ("moat", "full"))),
 )
 
 MUNGER = Master(
@@ -280,6 +286,7 @@ MUNGER = Master(
                                  "assets/investment-memo.md"),
             MOAT: ("references/moat-evidence.md", "assets/moat-handoff.md"),
             FINANCE: ("references/financial-review.md", "assets/valuation-handoff.md"),
+            INDUSTRY: INDUSTRY_RESOURCES,
         },
     }),
     sections=(
@@ -290,7 +297,7 @@ MUNGER = Master(
                             "管理层和关键参与者被什么激励驱动，这些激励会把行为推向有利还是有损长期股东的方向",
                             modes=("financial", "full")),
     ),
-    evidence=(("proxy", ("financial", "full")),),
+    evidence=(("proxy", ("financial", "full")), ("peers", ("moat", "full"))),
 )
 
 MARKS = Master(
@@ -304,6 +311,7 @@ MARKS = Master(
                                 "references/risk-and-asymmetry.md", "references/cycles.md",
                                 "assets/investment-memo.md"),
             FINANCE: ("references/financial-review.md", "assets/valuation-handoff.md"),
+            INDUSTRY: INDUSTRY_RESOURCES,
         },
     }),
     sections=(
@@ -317,7 +325,8 @@ MARKS = Master(
                 modes=frozenset({"screen", "full"}), gaps=marks.gaps("cycle_position"),
                 render=marks.render_cycle_position, statements=marks.cycle_position_statements),
     ),
-    evidence=(("cycle", ("screen", "full")),),
+    # Whatever the company class, a full research places the industry in its cycle from the peer comparison.
+    evidence=(("cycle", ("screen", "full")), ("peers", ("full",))),
     requires=("verified_quote",),
 )
 

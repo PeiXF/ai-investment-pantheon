@@ -8,7 +8,7 @@ import pytest
 from pantheon.common import canonical
 from pantheon.edgar.sec import cutoff_time
 from pantheon.finance import scenario_template
-from pantheon.finance.valuation import valuation_gaps
+from pantheon.finance.valuation import attach_cycle, valuation_gaps
 from pantheon.research import codex, marks, report, runway
 from pantheon.research.draft import DraftValidationError
 from pantheon.research.workflow import build_input, show
@@ -105,8 +105,8 @@ def test_valuation_gaps_follow_the_company_class():
     assert "缺少正常化现金计算（P-）" in missing
     normalized = {"cycle": [{"id": "P-1", "kind": "cycle_normalized", "status": "ok", "value": "100.00"}]}
     assert valuation_gaps(sourced, cyclical, normalized) == []
-    [high] = valuation_gaps({"scenarios": [scenario("120")]}, cyclical, normalized)
-    assert "高于全周期正常化现金（P-1）" in high
+    # A base above normalized cash was refused or marked as a boom before the memo, so it is no gap here.
+    assert valuation_gaps({"scenarios": [scenario("120")]}, cyclical, normalized) == []
     gaps = valuation_gaps({"scenarios": [scenario(status="unsourced")]}, cyclical, normalized)
     assert len(gaps) == 2 and "须在 growth_basis 写明基期现金" in gaps[1]
 
@@ -115,6 +115,59 @@ def test_valuation_gaps_follow_the_company_class():
     unpriced = {"safety": [{"metric": "ncav", "status": "missing", "reason": "截至最近财年缺少流动负债"}]}
     assert valuation_gaps(sourced, asset, unpriced) == ["资产型公司须加做资产价值估值，净流动资产价值无法计算：截至最近财年缺少流动负债"]
     assert valuation_gaps(sourced, asset, {"safety": [{"metric": "ncav", "status": "ok"}]}) == []
+
+
+NORMALIZED = [{"id": "P-1", "kind": "cycle_normalized", "status": "ok", "value": "100.00"}]
+
+
+def bound_scenario(name, case, base):
+    return {"name": name, "growth_basis": {"status": "sourced", "case": case, "base_cash_flow": base}}
+
+
+@pytest.mark.parametrize(("case", "name"), [("low", "审慎情景"), ("mid", "基准情景")])
+def test_a_cyclical_cautious_or_base_scenario_may_not_start_above_normalized_cash(case, name):
+    valuation = {"scenarios": [bound_scenario(name, case, "100.01")]}
+    with pytest.raises(ValueError, match=f"情景「{name}」取增长区间的{runway.CASES[case]}.*高于全周期正常化现金 100.00（P-1）"):
+        attach_cycle(valuation, {"value": ["cyclical"]}, NORMALIZED)
+
+
+def test_a_cyclical_optimistic_scenario_above_normalized_cash_is_a_stated_boom():
+    valuation = {"scenarios": [bound_scenario("审慎情景", "low", "100.00"), bound_scenario("乐观情景", "high", "150"),
+                               {"name": "未绑定", "growth_basis": {"status": "unsourced"}}]}
+    attach_cycle(valuation, {"value": ["cyclical", "fast_grower"]}, NORMALIZED)
+    cautious, optimistic, unbound = (item["growth_basis"] for item in valuation["scenarios"])
+    assert cautious["boom"] is False and cautious["normalized_id"] == "P-1"
+    assert optimistic["boom"] is True and optimistic["normalized_cash"] == "100.00"
+    assert unbound == {"status": "unsourced"}
+    line = report.growth_basis_line({**optimistic, "memo_id": 1, "range": {"low": "0", "mid": "0.02", "high": "0.04"},
+                                     "case_rate": "0.04", "implied_growth": "0.03", "forecast_years": 5})
+    assert line.endswith("基期现金高于全周期正常化现金（P-1），属景气假设")
+    # Other classes, a missing normalized cash and an absent valuation leave the scenarios alone.
+    high = {"scenarios": [bound_scenario("基准情景", "mid", "150")]}
+    attach_cycle(high, {"value": ["stalwart"]}, NORMALIZED)
+    attach_cycle(high, {"value": ["cyclical"]}, [{**NORMALIZED[0], "status": "missing", "value": None}])
+    attach_cycle(None, {"value": ["cyclical"]}, NORMALIZED)
+    assert "boom" not in high["scenarios"][0]["growth_basis"]
+
+
+def test_preparing_a_cyclical_company_refuses_a_base_scenario_above_normalized_cash(history, monkeypatch):
+    from pantheon.research import workflow
+    records = workflow.cycle.records
+
+    def capped(connection, cik, cutoff):
+        *positions, normalized = records(connection, cik, cutoff)
+        return [*positions, {**normalized, "id": "P-cap", "status": "ok", "value": "95000000.00"}]
+
+    monkeypatch.setattr(workflow.cycle, "records", capped)
+    with database(history) as connection:
+        saved_range(connection, 1, cutoff_time("2024-08-01"))
+    spec = bound(sourced_spec(quote=False, outlook=False))
+    with pytest.raises(ValueError, match="「基准情景」取增长区间的中档，基期现金 100000000 高于全周期正常化现金 95000000.00（P-cap）"):
+        prepare(history, spec)
+    optimistic = bound(sourced_spec(quote=False, outlook=False),
+                       基准情景={"memo_id": 1, "case": "high", "base_cash_flow": "100000000"})
+    cautious, base = (item["growth_basis"] for item in prepare(history, optimistic)["research"]["valuation"]["scenarios"])
+    assert cautious["boom"] is False and base["boom"] is True and base["normalized_id"] == "P-cap"
 
 
 # Binding scenarios to a saved range ------------------------------------------------------------------------------
@@ -239,7 +292,7 @@ def test_materials_carry_safety_always_growth_for_buffett_s_full_research_and_th
         munger = codex.prepare(connection, skills, CIK, AS_OF, "full", master="munger")
     assert full["skills"] == ["buffett-investing", "business-moat", "financial-forensics", "growth-runway"]
     # The fixture is cyclical, so the cycle records join as a class addition and are listed with the growth history.
-    assert task.settings["evidence_sources"] == ["cycle", "growth"]
+    assert task.settings["evidence_sources"] == ["cycle", "growth", "peers"]
     assert "## growth-runway/references/runway.md" in full["instructions"]
     assert "growth_runway 回答" in full["instructions"]
     for prepared in (full, screen, munger):

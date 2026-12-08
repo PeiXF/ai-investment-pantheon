@@ -5,7 +5,8 @@ Python checks what each section may rest on. The asymmetry cites the S- financia
 available, because whether a company survives the bad case is the first half of the downside. A judgment of the price needs a reverse DCF solved from a verified quote
 (X-); without one, priced_in is null, the report says the price is unverified, and the asymmetry stays undecided. The
 cycle position cites a placed P- record and must agree with the position of one it cites. Every section also cites
-financial observations, calculations or filing text, because the derived records only summarize them.
+financial observations, calculations or filing text, because the derived records only summarize them. When a peer
+comparison (N-) places the industry in its cycle, the cycle position cites it as well.
 """
 
 from .claims import validate_qualitative_text
@@ -21,7 +22,7 @@ PRICED_IN_INSTRUCTIONS = """priced_in 回答：价格已经反映了什么预期
 """
 ASYMMETRY_INSTRUCTIONS = """asymmetry 回答：最可能的下行路径和损失来源是什么，上行来自哪里，两边是否不对称。格式为 {"downside": "最可能的永久损失路径及来源", "upside": "上行来源", "verdict": "有利、大致对称、不利或无法判断", "citations": ["实际证据 ID"]}。有利指下行有限而上行可观。evidence.safety 有 status 为 ok 的 S- 财务安全指标时，citations 须至少引用一条，作为企业能否撑过坏情况的依据；另至少引用一条财务观察、计算或正文证据，例如风险因素、债务到期和现金流。没有已核实报价时无法判断上下行相对价格是否不对称，verdict 填无法判断。证据不足时填 null，并在首要缺口说明需要补查的资料。
 """
-CYCLE_INSTRUCTIONS = """cycle_position 回答：公司的利润率和回报率处在自身历史区间的什么位置，这对判断意味着什么。格式为 {"text": "所处位置及其含义", "position": "高位、中位、低位、无波动或无法判断", "citations": ["实际证据 ID"]}。citations 须含 evidence.cycle 中 kind 为 cycle_position、status 为 ok 的 P- 条目，并至少引用一条财务观察、计算或正文证据说明原因；position 须与所引某条周期位置的 position_label 一致，两条位置不同时写明取哪条及理由。全周期正常化现金（kind 为 cycle_normalized）可一并引用，它不带位置。行业所处位置尚无同行数据，text 写“行业位置待补”。没有 status 为 ok 的 P- 时填 null。
+CYCLE_INSTRUCTIONS = """cycle_position 回答：公司的利润率和回报率处在自身历史区间的什么位置，这对判断意味着什么。格式为 {"text": "所处位置及其含义", "position": "高位、中位、低位、无波动或无法判断", "citations": ["实际证据 ID"]}。citations 须含 evidence.cycle 中 kind 为 cycle_position、status 为 ok 的 P- 条目，并至少引用一条财务观察、计算或正文证据说明原因；position 须与所引某条周期位置的 position_label 一致，两条位置不同时写明取哪条及理由。全周期正常化现金（kind 为 cycle_normalized）可一并引用，它不带位置。evidence.peers 有 status 为 ok 且带 industry_position 的同行对比（N-）时，citations 须含这条，text 写明行业处在什么位置、公司与行业是否同步；没有时 text 写“行业位置待补”。没有 status 为 ok 的 P- 时填 null。
 """
 
 
@@ -110,6 +111,10 @@ def check_cycle_position(value, evidence_by_id):
     if value["position"] not in POSITIONS:
         raise DraftValidationError.at("position", f"position 只接受{'、'.join(POSITIONS)}", ids)
     citations = _citations(value, evidence_by_id, "周期位置", ids, required=placed, label="status 为 ok 的 P- 周期位置")
+    industry = {key for key in _usable(evidence_by_id, "N-", "peer_comparison")
+                if evidence_by_id[key].get("industry_position")}
+    if industry and not set(citations) & industry:
+        raise DraftValidationError.at("citations", "有同行对比给出的行业位置，周期位置需要引用这条 N- 同行对比", ids)
     stated = {evidence_by_id[key]["position_label"] for key in citations if key in placed}
     if value["position"] != UNDECIDED and value["position"] not in stated:
         raise DraftValidationError.at("position", f"position 须与所引 P- 的位置一致：{'、'.join(sorted(stated))}", ids)

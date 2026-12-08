@@ -3,7 +3,7 @@
 import json
 from decimal import Decimal
 
-from ..common import now
+from ..common import missing_company, now
 from ..edgar.facts import facts_at
 from ..edgar.sec import cik_number, cutoff_time
 from ..research import runway
@@ -110,7 +110,7 @@ def build(connection, cik, as_of):
     cik, cutoff = cik_number(cik), cutoff_time(as_of)
     company = connection.execute("SELECT name, tickers FROM company WHERE cik = ?", (cik,)).fetchone()
     if not company:
-        raise ValueError(f"没有这家公司的申报，请先运行 pantheon sync {cik}")
+        raise missing_company(connection, cik)
     metrics = extract_metrics(connection, cik, cutoff, years=3)
     latest = metrics["fiscal_years"][0]
     basis, gaps = [], []

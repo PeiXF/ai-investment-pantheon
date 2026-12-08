@@ -56,6 +56,11 @@ INSTANCE_PATH = re.compile(
     r"/Archives/edgar/data/[1-9][0-9]{0,9}/[0-9]{18}/[A-Za-z0-9_][A-Za-z0-9_.-]{0,195}\.xml",
     re.IGNORECASE,
 )
+# Companies the SEC lists under one four-digit SIC code, a page at a time.
+LISTING_PATH = re.compile(r"/cgi-bin/browse-edgar\?action=getcompany&SIC=([0-9]{4})&owner=include&count=100"
+                          r"&start=([0-9]{1,5})&output=atom")
+FRAME_PATH = re.compile(r"/api/xbrl/frames/us-gaap/([A-Za-z][A-Za-z0-9_]{0,199})/USD/(CY[0-9]{4})\.json")
+MAX_LISTING_BYTES = 8 * 1024 * 1024
 MAX_JSON_BYTES = 64 * 1024 * 1024
 MAX_ARCHIVE_BYTES = 12 * 1024 * 1024
 MAX_INSTANCE_BYTES = 40 * 1024 * 1024
@@ -220,6 +225,12 @@ class SecHTTP:
             raise ValueError("SEC XBRL 实例路径格式错误")
         return self._fetch("https://www.sec.gov" + path, path, "application/xml,text/xml", MAX_INSTANCE_BYTES)
 
+    def get_listing(self, path):
+        if not LISTING_PATH.fullmatch(path):
+            raise ValueError("SEC 行业公司列表路径格式错误")
+        return self._fetch("https://www.sec.gov" + path, path, "application/atom+xml,application/xml,text/html",
+                           MAX_LISTING_BYTES)
+
     def _fetch(self, url, path, accept, max_bytes):
         request = Request(url, headers={"User-Agent": self.user_agent, "Accept": accept})
         for attempt in range(self.attempts):
@@ -266,8 +277,21 @@ class SecFixture:
         self.directory = directory
 
     def get(self, path):
+        if frame := FRAME_PATH.fullmatch(path):
+            # A frame missing from the fixture is a concept nobody reported for the period, as SEC answers 404.
+            file = self.directory / "frames" / f"{frame[1]}-{frame[2]}.json"
+            if not file.exists():
+                raise SecRequestError("https://data.sec.gov" + path, "http", "HTTP 404")
+            return load_json(file, decimals=True)
         folder = self.directory / "companyfacts" if path.startswith("/api/xbrl/companyfacts/") else self.directory
         return load_json(folder / urlsplit(path).path.rsplit("/", 1)[-1], decimals=True)
+
+    def get_listing(self, path):
+        listing = LISTING_PATH.fullmatch(path)
+        if not listing:
+            raise ValueError("SEC 行业公司列表路径格式错误")
+        file = self.directory / "sic" / f"{listing[1]}-{listing[2]}.xml"
+        return file.read_bytes() if file.exists() else b""
 
     def get_archive(self, path):
         if not ARCHIVE_PATH.fullmatch(path):

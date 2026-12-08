@@ -5,7 +5,7 @@
 <p align="center"><strong>Many perspectives. One evidence-driven investment process.</strong></p>
 <p align="center">An AI investment committee inspired by the published investment methods of Warren Buffett, Charlie Munger, and other great investors.<br>Grounded in SEC filings and reproducible financial analysis.</p>
 <p align="center">
-  <a href="CHANGELOG.md"><img alt="Version 2.7.0" src="https://img.shields.io/badge/Version-2.7.0-CFA15B"></a>
+  <a href="CHANGELOG.md"><img alt="Version 2.8.0" src="https://img.shields.io/badge/Version-2.8.0-CFA15B"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-142821"></a>
   <a href="#python-cli"><img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10%2B-CFA15B"></a>
   <a href="#codex-marketplace"><img alt="Codex" src="https://img.shields.io/badge/Codex-plugin-142821"></a>
@@ -99,7 +99,7 @@ The first uses the committee by default, the second selects one master, and the 
 | :--- | :--- | :--- |
 | **Warren Buffett** | Business ownership, cash generation, capital allocation | Available |
 | **Charlie Munger** | Circle of competence, inversion, incentives and misjudgment | Available |
-| **Howard Marks** | Second-level thinking, risk as permanent loss, asymmetry and the company's own cycle position | Available; joins the default committee when a verified quote is supplied |
+| **Howard Marks** | Second-level thinking, risk as permanent loss, asymmetry, and where the company and its industry stand in the cycle | Available; joins the default committee when a verified quote is supplied |
 
 The masters draw on published investment methods; they are not the investors themselves. The masters load these shared specialist skills by research mode:
 
@@ -110,6 +110,7 @@ The masters draw on published investment methods; they are not the investors the
 | [`intrinsic-valuation`](pantheon/skill_resources/specialists/) | DCF, sensitivity and margin of safety |
 | [`market-expectations`](pantheon/skill_resources/specialists/) | What the price implies, against past growth and the growth range |
 | [`growth-runway`](pantheon/skill_resources/specialists/) | Where growth comes from, returns on reinvestment and three growth cases for valuation |
+| [`industry-research`](pantheon/skill_resources/specialists/) | How the company compares with named competitors and SIC peers, and where the industry stands in its cycle |
 
 [Master skills](pantheon/skill_resources/masters/) · [Committee workflow](docs/usage.md#投资委员会)
 
@@ -192,7 +193,7 @@ Restart Claude Code. Automatic updates can be enabled in `/plugin` under **Marke
 
 For workspace-managed installation, ask your admin to sync the marketplace; local marketplace users should update their original source directory. Keep your existing data directory when updating.
 
-New installs use `~/.pantheon/` (source-tree runs use `.pantheon/`). Run `pantheon storage` to confirm your path, or select one using `PANTHEON_DATA_DIR` or `--data-dir`. [Data recovery](docs/usage.md#持久数据与恢复研究)
+Every run uses `~/.pantheon/` by default, whether from a source tree, a package or a plugin. Run `pantheon storage` to confirm your path, or select one using `PANTHEON_DATA_DIR` or `--data-dir`. [Data recovery](docs/usage.md#持久数据与恢复研究)
 
 <details>
 <summary><strong>Advanced CLI examples: live SEC data, screening and monitoring</strong></summary>

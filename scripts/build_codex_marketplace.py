@@ -33,6 +33,7 @@ METHODS = {
     "intrinsic-valuation": "specialists/intrinsic-valuation",
     "market-expectations": "specialists/market-expectations",
     "growth-runway": "specialists/growth-runway",
+    "industry-research": "specialists/industry-research",
     "evidence-review": "reviewers/evidence-review",
 }
 RESOURCE_TYPES = {"agents": {".yaml"}, "assets": {".csv", ".md"}, "references": {".md"}, "scripts": {".py"}}

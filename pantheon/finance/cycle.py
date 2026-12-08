@@ -2,7 +2,8 @@
 
 Howard Marks asks where we stand in the cycle. This module answers for the company alone: the latest fiscal year's
 margin and its return on average total assets, placed in the range of the company's own consecutive fiscal years.
-Where the industry stands needs peer data, which a later step adds.
+Where the industry stands comes from the peer comparison (finance.peers, N- evidence), which places every peer the
+same way in its own history.
 
 The income line is operating income, or pre-tax income for companies that do not report it, as the Lynch classes use.
 The return divides that same line by average total assets: the project's ROIC needs invested capital matched within
@@ -39,9 +40,9 @@ def _opening(assets, end):
         if candidates else None
 
 
-def positions(connection, cik, cutoff):
-    """Two P- records: the margin, then the return on average total assets."""
-    annual, instant = annual_rows(connection, cik, cutoff)
+def positions(connection, cik, cutoff, rows=None):
+    """Two P- records: the margin, then the return on average total assets. `rows` are annual_rows already read."""
+    annual, instant = rows or annual_rows(connection, cik, cutoff)
     revenue_tag, revenue = revenue_series(annual, MAX_YEARS)
     ends = list(reversed(consecutive(revenue, MAX_YEARS)))
     income_tag, margin_label, income = margin_source(annual, ends, MIN_YEARS)

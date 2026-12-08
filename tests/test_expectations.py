@@ -12,7 +12,7 @@ from pantheon.edgar import treasury
 from pantheon.edgar.sec import SecFixture, sync
 from pantheon.finance import classification, expectations
 from pantheon.finance.valuation import calculate
-from pantheon.research import codex, report
+from pantheon.research import codex, conditions, report
 from pantheon.research.evidence import tier
 from pantheon.research.workflow import show
 from pantheon.skills import Skills
@@ -143,7 +143,7 @@ def test_pre_tax_margin_stands_in_when_operating_income_is_not_reported(tmp_path
     with database(path) as connection:
         record = classification.classify(connection, CIK, "2025-06-30")
     assert "cyclical" in record["value"] and record["metrics"]["margin_tag"] == pretax
-    assert record["basis"]["cyclical"].startswith("税前利润率波幅")
+    assert record["basis"]["cyclical"].startswith("2019-12-31 至 2024-12-31 共 6 个财年中税前利润率波幅")
 
 
 def test_the_revenue_tag_with_the_latest_years_is_used(tmp_path):
@@ -157,6 +157,35 @@ def test_the_revenue_tag_with_the_latest_years_is_used(tmp_path):
     assert record["status"] == "ok" and record["value"] == ["stalwart"]
     assert record["metrics"]["revenue_tag"] == current
     assert record["metrics"]["fiscal_years"] == [f"{year}-12-31" for year in range(2019, 2025)]
+
+
+def test_the_cyclical_test_reads_ten_years_while_growth_bands_read_six(tmp_path):
+    """A downturn eight years back makes a company cyclical; its growth is still measured over the latest six years."""
+    rows = history("0.10", years=range(2015, 2025))
+    rows[2] = (2017, rows[1][1] * Decimal("0.8"), rows[1][1] * Decimal("-0.02"), rows[1][1] * Decimal("-0.04"))
+    record = classify(tmp_path, rows)
+    assert record["value"] == ["cyclical"] and record["notices"] == {}
+    assert record["metrics"]["cycle_fiscal_years"][0] == "2015-12-31" and len(record["metrics"]["cycle_fiscal_years"]) == 10
+    assert record["metrics"]["fiscal_years"] == [f"{year}-12-31" for year in range(2019, 2025)]
+    assert record["basis"]["cyclical"].startswith("2015-12-31 至 2024-12-31 共 10 个财年中营业利润率波幅 25.0 个百分点")
+    assert "收入最大同比降幅 20.0%" in record["basis"]["cyclical"]
+    assert record["thresholds"]["cycle_notice_min_margin_range"] == "0.20"
+
+
+@pytest.mark.parametrize(("dip", "change"), [(None, "收入没有下降过"), (Decimal("0.95"), "收入最大同比降幅 5.0%，未达 10%")])
+def test_a_wide_margin_swing_without_a_revenue_decline_leaves_cyclicality_unconfirmed(tmp_path, dip, change):
+    rows = [(year, revenue, revenue * margin / 2, revenue * margin) for year, revenue, margin in zip(
+        range(2019, 2025), (Decimal(1000), Decimal(1200), Decimal(1500), Decimal(2000), Decimal(2600), Decimal(3500)),
+        (Decimal("0.15"), Decimal("0.20"), Decimal("0.25"), Decimal("0.30"), Decimal("0.40"), Decimal("0.50")))]
+    if dip:
+        rows[2] = (2021, rows[1][1] * dip, rows[2][2], rows[2][3])
+    record = classify(tmp_path, rows)
+    assert record["value"] == ["fast_grower"] and "cyclical" not in record["basis"]
+    notice = record["notices"]["cycle_unconfirmed"]
+    assert "营业利润率波幅 35.0 个百分点，不低于 20 个百分点，但" + change in notice and "周期性未确认" in record["reason"]
+    assert conditions.met({"classification": [record]}) >= {"cycle_unconfirmed", "class:fast_grower"}
+    lines = report.classification_lines(record, {record["id"]: record})
+    assert any(line.startswith("- **周期性未确认**") for line in lines)
 
 
 def test_short_history_is_reported_as_missing(tmp_path):

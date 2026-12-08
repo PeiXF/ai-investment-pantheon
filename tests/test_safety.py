@@ -58,7 +58,14 @@ def test_graham_measures_are_computed_with_references_beside_them(tmp_path):
         assert record["label"].startswith("财务安全·") and all(key.startswith("O-") for key in record["inputs"])
     current = found["current_ratio"]
     assert current["value"] == "3.000000" and current["meets_reference"] is True
-    assert current["reference"]["value"] == "2" and "页码待核对" in current["reference"]["source"]
+    assert current["reference"]["value"] == "2" and current["reference"]["investor"] == "防御型投资者"
+    assert "第 14 章" in current["reference"]["source"] and "页码待补" in current["reference"]["source"]
+    # Only the bargain test is the enterprising investor's; its chapter in the 1973 edition is still to be checked.
+    assert {metric: reference["investor"] for metric, reference in safety.REFERENCES.items()} == {
+        "current_ratio": "防御型投资者", "working_capital_to_long_term_debt": "防御型投资者",
+        "earnings_stability": "防御型投资者", "dividend_record": "防御型投资者", "price_to_ncav": "积极型投资者"}
+    assert "章节待核对" in safety.REFERENCES["price_to_ncav"]["source"]
+    assert not any("“" in reference["source"] or "\"" in reference["source"] for reference in safety.REFERENCES.values())
     working = found["working_capital_to_long_term_debt"]
     assert working["value"] == "1.333333" and working["working_capital"] == "400.00"
     assert working["long_term_debt_tag"] == "LongTermDebtNoncurrent"

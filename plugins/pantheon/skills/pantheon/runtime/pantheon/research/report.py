@@ -126,10 +126,11 @@ def assess(draft, snapshot, mode, *, baseline_id=None, changed_ids=(), verified_
 
 
 def derived_ids(snapshot):
-    """A company class that could be formed, and the reverse DCF, cycle, safety and growth records that were calculated."""
+    """A company class that could be formed, and the reverse DCF, cycle, safety, growth and peer records that were
+    calculated."""
     return ({row["id"] for row in snapshot.get("classification", ()) if row["status"] != "missing"}
-            | {row["id"] for kind in ("expectations", "cycle", "safety", "growth") for row in snapshot.get(kind, ())
-               if row["status"] == "ok"})
+            | {row["id"] for kind in ("expectations", "cycle", "safety", "growth", "peers")
+               for row in snapshot.get(kind, ()) if row["status"] == "ok"})
 
 
 def _percent(value, digits=1):
@@ -144,6 +145,7 @@ def classification_lines(record, evidence):
     lines = [_cited(f"类别：{'、'.join(record['labels']) or '未归入任何类别'}。类别只用于选择估值方法，不评价企业好坏。",
                     [record["id"]], evidence)]
     lines.extend(f"- **{_text(CLASS_LABELS[key])}** {_text(text)}" for key, text in record["basis"].items())
+    lines.extend(f"- **周期性未确认** {_text(text)}" for text in (record.get("notices") or {}).values())
     asset = record["metrics"].get("asset_check") or {}
     if asset.get("status") not in (None, "ok"):
         lines.append(f"- **资产型** {_text(asset['reason'])}")
@@ -152,10 +154,50 @@ def classification_lines(record, evidence):
     return lines
 
 
-def cycle_lines(records, evidence):
-    """Where the latest margin and return sit in the company's own history; the industry needs peer data."""
+def cycle_lines(records, evidence, peers=()):
+    """Where the latest margin and return sit in the company's own history, and the industry's from the peers."""
     lines = [_cited(f"{record['reason']}。", [record["id"]], evidence) for record in records]
-    lines.append(_text("只与公司自身历史比较，行业所处位置尚无同行数据。"))
+    summary = next((record for record in peers if record["kind"] == "peer_comparison"), None)
+    if summary and summary["status"] == "ok" and (industry := summary.get("industry_position")):
+        lines.append(_cited(f"行业位置：{industry['peers']} 家同行的利润率在各自历史区间的位置中位数 "
+                            f"{Decimal(industry['range_position']):.2f}，处于{industry['position_label']}。",
+                            [summary["id"]], evidence))
+    else:
+        lines.append(_text("以上只与公司自身历史比较，行业位置待补：没有可用的同行对比。"))
+    return lines
+
+
+def _ratio_cell(value):
+    return "—" if value is None else f"{Decimal(value) * 100:.1f}%"
+
+
+def peer_lines(records, evidence):
+    """The peer comparison: the summary, a table of every listed peer, and the passages that named competitors."""
+    summary, peers = records[0], records[1:]
+    lines = [_cited(f"{summary['reason']}。", [summary["id"]], evidence)]
+    if comparisons := summary.get("comparisons"):
+        lines += ["", "| 指标 | 公司 | 同行中位数 | 同行区间 | 排名 |", "| --- | --- | --- | --- | --- |"]
+        for item in comparisons.values():
+            rank = f"{item['rank']}/{item['of']}" if "rank" in item else "—"
+            spread = (f"{_ratio_cell(item['low'])}–{_ratio_cell(item['high'])}" if item.get("low") is not None else "—")
+            lines.append(f"| {_text(item['label'])} | {_ratio_cell(item['target'])} | {_ratio_cell(item.get('median'))} | "
+                         f"{spread} | {rank} |")
+    if peers:
+        lines += ["", "| 同行 | 来源 | 财年期末 | 收入（百万美元） | 利润率 | 资产回报率 | 证据 |",
+                  "| --- | --- | --- | --- | --- | --- | --- |"]
+        for peer in peers:
+            name = _text(peer.get("name") or peer.get("name_in_filing") or peer.get("peer_cik") or "")
+            if peer["status"] != "ok":
+                lines.append(f"| {name} | {_text(peer['source_label'])} | — | — | — | — | "
+                             f"{_text(peer['reason'])} {_citation(peer['id'], evidence)} |")
+                continue
+            metrics = peer["metrics"]
+            end = peer["fiscal_year_end"] + ("（期末相差超过 3 个月）" if peer["period_flag"] else "")
+            lines.append(f"| {name} | {_text(peer['source_label'])} | {_text(end)} | "
+                         f"{Decimal(metrics['revenue']) / 1_000_000:,.1f} | {_ratio_cell(metrics['margin'])} | "
+                         f"{_ratio_cell(metrics['asset_return'])} | {_citation(peer['id'], evidence)} |")
+    lines.append("")
+    lines.append(_text("同行数值按研究截止时点从各家申报读取；收入份额只是名单内的份额，名单不等于行业。"))
     return lines
 
 
@@ -165,13 +207,13 @@ def _measure_lines(records, evidence):
 
 
 def safety_lines(records, evidence):
-    """Graham's measures of financial safety; his figures for the defensive investor are shown only for reference."""
+    """Graham's measures of financial safety; his figures, with the investor each was meant for, are only references."""
     lines = []
     for line, record in zip(_measure_lines(records, evidence), records):
         reference = record.get("reference")
         if record["status"] == "ok" and reference and "meets_reference" in record:
             verdict = {True: "达到", False: "未达到"}.get(record["meets_reference"], "已入库的年报不足以对照")
-            line += " " + _text(f"参照：{reference['text']}，{verdict}。")
+            line += " " + _text(f"参照（{reference['investor']}）：{reference['text']}，{verdict}。")
         lines.append(line)
     if sources := sorted({record["reference"]["source"] for record in records if record.get("reference")}):
         lines.append(_text(f"参照取自 {'；'.join(sources)}，只作对照，不作结论。"))
@@ -188,9 +230,12 @@ def growth_basis_line(basis):
     if basis.get("status") != "sourced":
         return _text("增长出处：没有取自 growth-runway 的增长区间")
     span = basis["range"]
-    return _text(f"增长出处：底稿 #{basis['memo_id']} 的增长区间 {_percent(span['low'])}–{_percent(span['high'])}，"
-                 f"选{GROWTH_CASES[basis['case']]} {_percent(basis['case_rate'])}；现金路径隐含年增速 "
-                 f"{_percent(basis['implied_growth'], 2)}（{basis['forecast_years']} 年）")
+    line = (f"增长出处：底稿 #{basis['memo_id']} 的增长区间 {_percent(span['low'])}–{_percent(span['high'])}，"
+            f"选{GROWTH_CASES[basis['case']]} {_percent(basis['case_rate'])}；现金路径隐含年增速 "
+            f"{_percent(basis['implied_growth'], 2)}（{basis['forecast_years']} 年）")
+    if basis.get("boom"):
+        line += f"。基期现金高于全周期正常化现金（{basis['normalized_id']}），属景气假设"
+    return _text(line)
 
 
 def expectation_lines(record, evidence):
@@ -540,7 +585,9 @@ def render(document):
     for record in snapshot.get("expectations", ()):
         _section(lines, "市场隐含预期", *expectation_lines(record, evidence))
     if records := snapshot.get("cycle"):
-        _section(lines, "公司自身的周期位置", *cycle_lines(records, evidence))
+        _section(lines, "公司自身的周期位置", *cycle_lines(records, evidence, snapshot.get("peers", ())))
+    if records := snapshot.get("peers"):
+        _section(lines, "同行对比", *peer_lines(records, evidence))
     if records := snapshot.get("safety"):
         _section(lines, "财务安全", *safety_lines(records, evidence))
     if records := snapshot.get("growth"):

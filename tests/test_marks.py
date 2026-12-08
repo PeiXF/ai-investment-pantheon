@@ -165,8 +165,8 @@ def test_marks_researches_with_the_cycle_and_his_three_sections(history):
     with database(history) as connection:
         prepared = codex.prepare(connection, skills, CIK, AS_OF, "full", master="marks")
         task = build_input(connection, skills, CIK, AS_OF, "full", master="marks")
-    assert prepared["skills"] == ["marks-investing", "financial-forensics"]
-    assert task.settings["evidence_sources"] == ["cycle"]
+    assert prepared["skills"] == ["marks-investing", "financial-forensics", "industry-research"]
+    assert task.settings["evidence_sources"] == ["cycle", "peers"]
     instructions = prepared["instructions"]
     assert "必须提交 business_check、priced_in、asymmetry 和 cycle_position 四个字段" in instructions
     assert "evidence.cycle" in instructions and "## marks-investing/references/cycles.md" in instructions

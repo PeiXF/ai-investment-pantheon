@@ -80,8 +80,8 @@ def test_munger_cites_the_proxy_and_buffett_does_not(tmp_path, capsys):
     fixture = fixture_with_proxy(tmp_path)
     client = SecFixture(fixture)
     skills = Skills()
-    assert dict(MASTERS["munger"].evidence) == {"proxy": ("financial", "full")}
-    assert dict(MASTERS["buffett"].evidence) == {"growth": ("full",)}
+    assert dict(MASTERS["munger"].evidence) == {"proxy": ("financial", "full"), "peers": ("moat", "full")}
+    assert dict(MASTERS["buffett"].evidence) == {"growth": ("full",), "peers": ("moat", "full")}
     with database(tmp_path / "research.sqlite3") as connection:
         sync(connection, client, CIK)
         stored = connection.execute("SELECT form, period_end FROM filing WHERE accession=?", (PROXY,)).fetchone()

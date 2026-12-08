@@ -4,24 +4,25 @@ import re
 from pathlib import Path
 
 from .common import load_json
-from .masters import DEFAULT_MASTER, GROWTH, MASTERS, SPECIALISTS, VALUATION
+from .masters import DEFAULT_MASTER, GROWTH, INDUSTRY, MASTERS, SPECIALISTS, VALUATION
 from .masters import get as master_by_key
 
-PLUGIN_VERSION = "2.7.0"
+PLUGIN_VERSION = "2.8.0"
 # The reviewer that checks each conclusion against the evidence it cites. Only the research entry runs it, between
 # a memo passing its preflight and the memo being saved or compared by the committee chair.
 REVIEW = "evidence-review"
 REVIEWERS = (REVIEW,)
 # Method versions of every master's skill, then of the specialist skills that all masters share, then the reviewers.
 VERSIONS = {
-    "buffett-investing": "0.4.5",
-    "munger-investing": "0.1.1",
-    "marks-investing": "0.1.1",
-    "business-moat": "0.3",
-    "financial-forensics": "0.3",
-    "intrinsic-valuation": "0.4",
+    "buffett-investing": "0.4.6",
+    "munger-investing": "0.2",
+    "marks-investing": "0.2",
+    "business-moat": "0.4",
+    "financial-forensics": "0.3.1",
+    "intrinsic-valuation": "0.4.1",
     "market-expectations": "0.1.1",
     GROWTH: "0.1",
+    INDUSTRY: "0.1",
     REVIEW: "0.1",
 }
 CORE = MASTERS[DEFAULT_MASTER].skill

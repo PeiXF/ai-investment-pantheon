@@ -42,7 +42,7 @@ codex plugin add pantheon@pantheon
 
 ### SEC 连接排查
 
-在运行研究的同一环境中执行 `pantheon doctor --check-sec`。从插件源码运行时，用 `python3 -I -B plugins/pantheon/skills/pantheon/scripts/pantheon_cli.py doctor --check-sec`。命令分别报告 `www.sec.gov` 的公司目录和 `data.sec.gov` 的数据 API。若宿主限制联网，通过其权限设置授权访问这两个 HTTPS 域名，再运行原命令。带估值情景研究时还会访问 `home.treasury.gov` 下载国债收益率，用 `pantheon doctor --check-treasury` 单独验证。已同步的公司可以在同一研究库中用 `resolve AMZN --cached-only` 离线查找，缓存可用时按已入库申报日期继续研究。
+在运行研究的同一环境中执行 `pantheon doctor --check-sec`。从插件源码运行时，用 `python3 -I -B plugins/pantheon/skills/pantheon/scripts/pantheon_cli.py doctor --check-sec`。命令逐项检查研究用到的六个 SEC 接口：`www.sec.gov` 的公司目录、申报正文和同 SIC 公司名单，`data.sec.gov` 的申报列表、XBRL 财务数据和 frames。每项发一次请求，并用研究时的解析代码读取返回内容；失败时写明类别，`format` 表示 SEC 改了返回格式。若宿主限制联网，通过其权限设置授权访问这两个 HTTPS 域名，再运行原命令。带估值情景研究时还会访问 `home.treasury.gov` 下载国债收益率，用 `pantheon doctor --check-treasury` 单独验证。已同步的公司可以在同一研究库中用 `resolve AMZN --cached-only` 离线查找，缓存可用时按已入库申报日期继续研究。
 
 ## 更新和卸载
 

@@ -12,17 +12,17 @@ from tempfile import NamedTemporaryFile
 from . import masters
 from .common import load_json, reject_constant
 from .edgar.facts import facts_at, filings_at
-from .edgar import treasury
+from .edgar import probe, treasury
 from .edgar.filing_text import fetch_filing_text
 from .edgar.sec import (
-    ACCESSION, COMPANY_TICKERS_PATH, SecFixture, SecHTTP, SecRequestError, cik_number, cutoff_display,
+    ACCESSION, SecFixture, SecHTTP, cik_number, cutoff_display,
     resolve_cached_company, resolve_company, sync,
 )
 from .finance import scenario_template
 from .finance.valuation import calculate
 from .monitoring import scheduler as monitor
 from .monitoring.watch import check_watchlist, watch_text
-from .research import audit as memo_audit, codex, committee, report
+from .research import audit as memo_audit, codex, committee, peers, report
 from .research import review as evidence_review
 from .research.draft import DraftValidationError
 from .research.workflow import show
@@ -45,11 +45,12 @@ DATA_DIR_VARIABLE = "PANTHEON_DATA_DIR"
 
 
 def default_data_dir():
-    """`PANTHEON_DATA_DIR` if set, else `.pantheon` in a source checkout or in the user's home."""
+    """`PANTHEON_DATA_DIR` if set, else `.pantheon` in the user's home, wherever the command runs from.
+
+    Source checkouts, installed packages and plugins share one research library and one SEC contact."""
     if configured := os.getenv(DATA_DIR_VARIABLE):
         return Path(configured).expanduser()
-    source_root = Path(__file__).resolve().parents[1]
-    return (source_root if (source_root / "pyproject.toml").is_file() else Path.home()) / ".pantheon"
+    return Path.home() / ".pantheon"
 
 
 def read_sec_contact(data_dir):
@@ -135,16 +136,8 @@ def sec_client(data_dir, *, optional=False, attempts=4):
 
 
 def check_sec_connection(data_dir):
-    client = sec_client(data_dir, attempts=1)
-    checks = {}
-    for host, path in (("www.sec.gov", COMPANY_TICKERS_PATH), ("data.sec.gov", "/submissions/CIK0000320193.json")):
-        try:
-            client.get(path)
-        except SecRequestError as error:
-            checks[host] = {"status": "failed", "category": error.category, "message": str(error)}
-        else:
-            checks[host] = {"status": "ok"}
-    return checks
+    """Every SEC endpoint research reads, one request each, parsed as research parses it (edgar.probe)."""
+    return probe.check(sec_client(data_dir, attempts=1))
 
 
 def check_treasury_connection():
@@ -435,6 +428,39 @@ def write_prepared(output, content):
             temporary.unlink(missing_ok=True)
 
 
+def execute_peers_prepare(connection, args):
+    cik = cik_number(args.cik)
+    company = connection.execute("SELECT dataset FROM company WHERE cik = ?", (cik,)).fetchone()
+    if args.fixture:
+        client = SecFixture(args.fixture)
+    elif args.cached_only or not company or company["dataset"] != "sec":
+        client = None
+    else:
+        client = sec_client(args.data_dir)
+    result = peers.prepare(connection, client, cik, args.as_of)
+    output = (args.output or args.data_dir / "prepared" / f"{cik}-peers.json").expanduser().resolve()
+    if output in {args.db, args.data_dir / "sec-user-agent"}:
+        raise ValueError("同行材料需要独立的输出文件")
+    write_prepared(output, {**result, "database": str(args.db)})
+    quoted, listed = shlex.quote(str(output)), output.with_name(f"{cik}-named.json")
+    return {"status": result["status"], "cik": cik, "as_of": args.as_of, "annual": result["annual"]["accession"],
+            "passages": len(result["passages"]), "unavailable": result["unavailable"], "output": str(output),
+            "named_file": str(listed), "download_notice": result["download_notice"],
+            "next": f"pantheon --db {shlex.quote(str(args.db))} peers-save --prepared {quoted} "
+                    f"--named {shlex.quote(str(listed))}"}
+
+
+def execute_peers_save(connection, args):
+    prepared = load_json(args.prepared.expanduser())
+    if not isinstance(prepared, dict) or prepared.get("kind") != "peers":
+        raise ValueError("不是 peers-prepare 写出的同行材料")
+    if prepared.get("database") != str(args.db):
+        raise ValueError("同行材料属于另一个数据库，请使用准备材料时的 --data-dir 或 --db")
+    named = load_json(args.named.expanduser())
+    client = SecFixture(args.fixture) if args.fixture else sec_client(args.data_dir)
+    return peers.save(connection, client, prepared, named)
+
+
 COMMITTEE_MANIFEST = "committee.json"
 CHAIR_MATERIALS = "chair.json"
 
@@ -610,6 +636,16 @@ def parser():
     facts.add_argument("--tag")
     facts.add_argument("--unit")
     facts.add_argument("--all-versions", action="store_true")
+    peer_materials = sub.add_parser("peers-prepare", help="摘出最新年报的竞争段落，供 Agent 列出点名的竞争对手")
+    peer_materials.add_argument("cik")
+    peer_materials.add_argument("--as-of", required=True)
+    peer_materials.add_argument("--output", type=Path, help="同行材料 JSON，默认 <数据目录>/prepared/<CIK>-peers.json")
+    peer_materials.add_argument("--fixture", type=Path, help="从离线 SEC 样本读取年报正文")
+    peer_materials.add_argument("--cached-only", action="store_true", help="只用本地已缓存的年报正文")
+    peer_save = sub.add_parser("peers-save", help="核对点名对手、按 SIC 补充同行并同步，保存同行名单")
+    peer_save.add_argument("--prepared", type=Path, required=True, help="peers-prepare 写出的同行材料")
+    peer_save.add_argument("--named", type=Path, required=True, help="Agent 写出的点名对手 JSON")
+    peer_save.add_argument("--fixture", type=Path, help="从离线 SEC 样本读取公司目录、SIC 名单、frames 和同行申报")
     prepare = sub.add_parser("codex-prepare", help="为当前 Codex 对话准备证据或返回可复用底稿")
     validate = sub.add_parser("codex-validate", help="只读预检底稿并返回需要修正的字段和证据编号")
     save = sub.add_parser("codex-save", help="核对当前证据并保存 Codex 对话生成的 JSON 底稿")
@@ -829,6 +865,10 @@ def execute(args):
         if args.command == "facts":
             return facts_at(connection, args.cik, args.as_of, tag=args.tag, unit=args.unit,
                             all_versions=args.all_versions)
+        if args.command == "peers-prepare":
+            return execute_peers_prepare(connection, args)
+        if args.command == "peers-save":
+            return execute_peers_save(connection, args)
         if args.command == "codex-prepare":
             job = None
             if args.job is None:
@@ -1006,6 +1046,8 @@ def main(argv=None):
         if args.command in ("committee-validate", "committee-chair") and result["status"] not in {"valid", "ready"}:
             return 1
         if args.command in ("review-prepare", "review-validate") and result["status"] not in {"valid", "ready"}:
+            return 1
+        if args.command == "peers-save" and result["status"] != "saved":
             return 1
         return 0
     except KeyboardInterrupt:
