@@ -5,7 +5,7 @@
 <p align="center"><strong>Many perspectives. One evidence-driven investment process.</strong></p>
 <p align="center">An AI investment committee inspired by the published investment methods of Warren Buffett, Charlie Munger, and other great investors.<br>Grounded in SEC filings and reproducible financial analysis.</p>
 <p align="center">
-  <a href="CHANGELOG.md"><img alt="Version 2.6.0" src="https://img.shields.io/badge/Version-2.6.0-CFA15B"></a>
+  <a href="CHANGELOG.md"><img alt="Version 2.6.1" src="https://img.shields.io/badge/Version-2.6.1-CFA15B"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-142821"></a>
   <a href="#python-cli"><img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10%2B-CFA15B"></a>
   <a href="#codex-marketplace"><img alt="Codex" src="https://img.shields.io/badge/Codex-plugin-142821"></a>
@@ -30,7 +30,15 @@ Pantheon researches US-listed non-financial companies. Rather than relying on a 
 
 ## Quick start
 
-Choose your environment. The bundled Python tools require **Python 3.10+**. The CLI installation also requires Git.
+The easiest way is to ask your agent. In a Codex or Claude Code session, say:
+
+```text
+Install this plugin: https://github.com/PeiXF/ai-investment-pantheon
+```
+
+The agent adds the marketplace and installs `pantheon`, the same as the commands below. Approve the commands when it asks, then start a new session.
+
+To install it yourself, choose your environment. The bundled Python tools require **Python 3.10+**. The CLI installation also requires Git.
 
 | [Codex](#codex-marketplace) | [Claude Code](#claude-code-marketplace) | [Python CLI](#python-cli) |
 | :--- | :--- | :--- |
@@ -148,6 +156,12 @@ pantheon sec-contact --status
 [SEC access guidance](https://www.sec.gov/about/developer-resources)
 
 ### Update to the latest version
+
+In a Codex or Claude Code session, you can also just say:
+
+```text
+Update the pantheon plugin to the latest version.
+```
 
 <details>
 <summary><strong>Codex update commands</strong></summary>

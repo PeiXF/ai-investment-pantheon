@@ -5,7 +5,7 @@
 <p align="center"><strong>多元投资视角，同一套证据标准。</strong></p>
 <p align="center">借鉴沃伦·巴菲特、查理·芒格等投资大师公开研究方法的 AI 投资委员会。<br>以 SEC 披露为证据，以可复算的财务分析为基础。</p>
 <p align="center">
-  <a href="CHANGELOG.md"><img alt="Version 2.6.0" src="https://img.shields.io/badge/Version-2.6.0-CFA15B"></a>
+  <a href="CHANGELOG.md"><img alt="Version 2.6.1" src="https://img.shields.io/badge/Version-2.6.1-CFA15B"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-142821"></a>
   <a href="#python-cli"><img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10%2B-CFA15B"></a>
   <a href="#codex-marketplace"><img alt="Codex" src="https://img.shields.io/badge/Codex-plugin-142821"></a>
@@ -30,7 +30,15 @@ Pantheon 面向美国非金融上市公司的投资研究。不同于单一投�
 
 ## 快速开始
 
-根据你的使用环境选择安装入口。内置 Python 工具需要 **Python 3.10+**；CLI 从 GitHub 安装还需要 Git。
+最简单的方法是让 Agent 帮你装。在 Codex 或 Claude Code 的会话中直接说：
+
+```text
+帮我安装这个插件：https://github.com/PeiXF/ai-investment-pantheon
+```
+
+Agent 会添加 Marketplace 并安装 `pantheon`，效果与下面的命令相同。它请求执行命令时确认即可，装好后新开会话。
+
+也可以自己安装：根据使用环境选择入口。内置 Python 工具需要 **Python 3.10+**；CLI 从 GitHub 安装还需要 Git。
 
 | [Codex](#codex-marketplace) | [Claude Code](#claude-code-marketplace) | [Python CLI](#python-cli) |
 | :--- | :--- | :--- |
@@ -148,6 +156,12 @@ pantheon sec-contact --status
 [SEC 访问说明](https://www.sec.gov/about/developer-resources)
 
 ### 更新到最新版
+
+在 Codex 或 Claude Code 的会话中，也可以直接说：
+
+```text
+帮我把 pantheon 插件更新到最新版
+```
 
 <details>
 <summary><strong>Codex 更新命令</strong></summary>

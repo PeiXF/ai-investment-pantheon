@@ -2,7 +2,10 @@
 
 ## Unreleased
 
+## [2.6.1](https://github.com/PeiXF/ai-investment-pantheon/releases/tag/v2.6.1) · 2026-12-08
+
 - Fix three gaps in the 2.6.0 evidence found by checking real companies (Coca-Cola, Nucor and NVIDIA, cutoff 2026-12-03). Earnings stability and the dividend record no longer report Graham's reference as not met when the synced annual reports cover fewer years than his period and show no failure: `meets_reference` is now null, the reason says how many years are covered and how to extend them (`sync --archive-since`, and the 10-K text before XBRL data begin around 2009), and reports say the stored reports are not enough to compare. A loss within the covered years, or a reported dividend that is not positive, still fails the reference; a streak that stops at a year without a dividend tag leaves it null and says to check that year's cash flow statement. The growth history names the margin trend "pre-tax margin" when the company reports no operating income (Nucor), as the cycle records already did.
+- The README's quick start now opens with the easiest install: ask Codex or Claude Code to install the plugin from the repository link. The update section gains the same kind of prompt.
 
 ## [2.6.0](https://github.com/PeiXF/ai-investment-pantheon/releases/tag/v2.6.0) · 2026-12-05
 
