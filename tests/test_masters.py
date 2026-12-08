@@ -14,13 +14,17 @@ from pantheon.edgar.sec import SecFixture, sync
 from pantheon.masters import (BUFFETT, DEFAULT_MASTER, EVIDENCE_SOURCES, MASTERS, MOAT, RESEARCH_MODES, SPECIALISTS,
                               Master, qualitative_section, research_plan)
 from pantheon.monitoring import scheduler as monitor
-from pantheon.research import codex, report
+from pantheon.finance.classification import CLASSES
+from pantheon.research import codex, conditions, report, workflow
 from pantheon.research.draft import CORE_FIELDS, OPTIONAL_FIELDS, research_checks
-from pantheon.research.workflow import show
+from pantheon.research.workflow import build_input, show
 from pantheon.skills import DEFAULT_ROOT, SOURCES, VERSIONS, Skills
 from pantheon.storage import ledger
 from pantheon.storage.db import SCHEMA_VERSION, database
 from run_offline import sample_draft
+from test_committee import AS_OF as HISTORY_AS_OF
+from test_committee import CIK as HISTORY_CIK
+from test_marks import history  # noqa: F401  (a fixture: six comparable years, classed as cyclical)
 
 ROOT = Path(__file__).resolve().parents[1]
 CIK = "9999999999"
@@ -178,7 +182,13 @@ def test_cli_records_the_master_and_resumes_older_materials_with_buffett(tmp_pat
     output = tmp_path / "prepared.json"
     assert main([*data, "codex-prepare", CIK, "--as-of", BEFORE, "--mode", "screen", "--cached-only",
                  "--output", str(output)]) == 0
-    assert json.loads(capsys.readouterr().out)["master"] == "buffett"
+    summary = json.loads(capsys.readouterr().out)
+    assert summary["master"] == "buffett" and summary["dispatch"] == []
+    assert summary["classification"] == {"labels": [], "status": "missing"}
+    assert main(["masters"]) == 0
+    listed = {item["key"]: item for item in json.loads(capsys.readouterr().out)}
+    assert {"when": ["class:cyclical"], "modes": list(RESEARCH_MODES), "skills": {}, "sources": ["cycle"]} in \
+        listed["munger"]["additions"]
     prepared = json.loads(output.read_text(encoding="utf-8"))
     assert prepared["request"]["master"] == "buffett"
     del prepared["request"]["master"]
@@ -251,3 +261,119 @@ def test_master_skills_do_not_overlap():
     research_entry = (ROOT / ".agents/skills/pantheon-local/SKILL.md").read_text(encoding="utf-8")
     routing = next(line for line in research_entry.splitlines() if line.startswith("description:"))
     assert "没有点名大师" in routing and "投资委员会" in routing
+
+
+# Dispatch by company class ----------------------------------------------------------------------------------------
+BASE_PLANS = {
+    ("buffett", "screen"): {"buffett-investing"},
+    ("buffett", "moat"): {"buffett-investing", "business-moat"},
+    ("buffett", "financial"): {"buffett-investing", "financial-forensics"},
+    ("buffett", "full"): {"buffett-investing", "business-moat", "financial-forensics", "growth-runway"},
+    ("munger", "screen"): {"munger-investing"},
+    ("munger", "moat"): {"munger-investing", "business-moat"},
+    ("munger", "financial"): {"munger-investing", "financial-forensics"},
+    ("munger", "full"): {"munger-investing", "business-moat", "financial-forensics"},
+    ("marks", "screen"): {"marks-investing"},
+    ("marks", "full"): {"marks-investing", "financial-forensics"},
+}
+OWN_SOURCES = {("buffett", "full"): {"growth"}, ("munger", "financial"): {"proxy"}, ("munger", "full"): {"proxy"},
+               ("marks", "screen"): {"cycle"}, ("marks", "full"): {"cycle"}}
+# What each class adds for every master: skills by research mode, and evidence in every mode.
+BY_CLASS = {
+    "slow_grower": ({}, set()),
+    "stalwart": ({}, {"growth"}),
+    "fast_grower": ({}, {"growth"}),
+    "cyclical": ({"screen": {"financial-forensics"}, "moat": {"financial-forensics"}}, {"cycle"}),
+    "turnaround": ({"screen": {"financial-forensics"}, "moat": {"financial-forensics"}}, set()),
+    "asset_play": ({"screen": {"financial-forensics"}, "moat": {"financial-forensics"}}, set()),
+}
+
+
+def classed(*kinds, status="ok"):
+    return {"classification": [{"id": "K-0000000000000001", "value": list(kinds), "status": status}]}
+
+
+def loaded(key, mode, evidence):
+    met = conditions.met(evidence)
+    methods = Skills().for_research(mode, master=key, conditions=met)
+    return {path.split("/", 1)[0] for path in methods}, set(masters.panel_sources((key,), mode, met)), methods
+
+
+def test_every_company_class_has_its_load_combination_for_each_master():
+    assert set(BY_CLASS) == set(CLASSES) and set(BASE_PLANS) == {(key, mode) for key, master in MASTERS.items()
+                                                                   for mode in master.modes}
+    for kind, (skills_by_mode, sources) in BY_CLASS.items():
+        for (key, mode), base in BASE_PLANS.items():
+            skills, collected, methods = loaded(key, mode, classed(kind))
+            assert skills == base | skills_by_mode.get(mode, set()), (kind, key, mode)
+            assert collected == OWN_SOURCES.get((key, mode), set()) | sources, (kind, key, mode)
+            if "financial-forensics" in skills_by_mode.get(mode, ()):
+                # The class adds the method and its review table, not the valuation handoff.
+                assert "financial-forensics/references/financial-review.md" in methods
+                assert "financial-forensics/assets/valuation-handoff.md" not in methods
+
+
+def test_classes_combine_and_an_unknown_class_adds_nothing():
+    skills, collected, _ = loaded("munger", "screen", classed("turnaround", "asset_play", "stalwart"))
+    assert skills == {"munger-investing", "financial-forensics"} and collected == {"growth"}
+    for evidence in ({}, classed(status="missing")):
+        for (key, mode), base in BASE_PLANS.items():
+            skills, collected, _ = loaded(key, mode, evidence)
+            assert skills == base and collected == OWN_SOURCES.get((key, mode), set())
+
+
+def test_a_reverse_dcf_adds_market_expectations_through_the_same_table():
+    evidence = {**classed("stalwart"), "expectations": [{"status": "ok"}]}
+    for (key, mode), base in BASE_PLANS.items():
+        skills, _, methods = loaded(key, mode, evidence)
+        assert skills == base | {"market-expectations"}
+        assert "market-expectations/references/reverse-dcf.md" in methods
+    records = masters.get("marks").dispatch("screen", conditions.met(evidence))
+    assert records == [
+        {"conditions": ["reverse_dcf"], "skills": {"market-expectations": ["references/reverse-dcf.md",
+                                                                          "assets/expectations-handoff.md"]}},
+        {"conditions": ["class:stalwart"], "sources": ["growth"]},
+    ]
+
+
+def test_additions_name_known_conditions_skills_and_sources():
+    for master in MASTERS.values():
+        for addition in (*masters.ADDITIONS, *master.additions):
+            assert addition.when and set(addition.when) <= set(conditions.CONDITIONS)
+            assert addition.modes and set(addition.modes) <= set(RESEARCH_MODES)
+            assert set(addition.skills) <= set(SPECIALISTS) and set(addition.sources) <= set(EVIDENCE_SOURCES)
+            for skill, resources in addition.skills.items():
+                for resource in resources:
+                    Skills().path(skill, resource)
+    assert {f"class:{kind}" for kind in CLASSES} <= set(conditions.CONDITIONS)
+
+
+def test_research_materials_follow_the_company_class(history, monkeypatch):
+    skills = Skills()
+    with database(history) as connection:
+        # The fixture is cyclical: Munger's screen adds the forensic method and the cycle records.
+        screen = codex.prepare(connection, skills, HISTORY_CIK, HISTORY_AS_OF, "screen", master="munger")
+        task = build_input(connection, skills, HISTORY_CIK, HISTORY_AS_OF, "screen", master="munger")
+        assert screen["skills"] == ["munger-investing", "financial-forensics"]
+        assert "## financial-forensics/references/financial-review.md" in screen["instructions"]
+        assert "## financial-forensics/assets/valuation-handoff.md" not in screen["instructions"]
+        assert "本次研究按公司类别追加了 financial-forensics（公司类别为周期型）" in screen["instructions"]
+        assert screen["dispatch"] == task.settings["dispatch"] == [
+            {"conditions": ["class:cyclical"], "skills": {"financial-forensics": ["references/financial-review.md"]}},
+            {"conditions": ["class:cyclical"], "sources": ["cycle"]},
+        ]
+        assert task.settings["evidence_sources"] == ["cycle"] and "growth" not in screen["research"]["evidence"]
+        # A financial research already loads the method, so nothing is added and nothing is reported.
+        financial = build_input(connection, skills, HISTORY_CIK, HISTORY_AS_OF, "financial", master="munger")
+        assert financial.settings["dispatch"] == [{"conditions": ["class:cyclical"], "sources": ["cycle"]}]
+
+        original = workflow.classification.classify
+        monkeypatch.setattr(workflow.classification, "classify",
+                            lambda *args, **options: {**original(*args, **options), "value": ["fast_grower"],
+                                                      "labels": ["快速增长"], "status": "ok"})
+        marks = codex.prepare(connection, skills, HISTORY_CIK, HISTORY_AS_OF, "screen", master="marks")
+    assert marks["skills"] == ["marks-investing"]
+    assert marks["dispatch"] == [{"conditions": ["class:fast_grower"], "sources": ["growth"]}]
+    growth = {row["metric"]: row for row in marks["research"]["evidence"]["growth"]}
+    assert growth["revenue_growth"]["id"].startswith("G-") and "evidence.growth 的 G- 条目" in marks["instructions"]
+    assert "growth-runway" not in marks["instructions"] and "按公司类别追加了" not in marks["instructions"]

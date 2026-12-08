@@ -238,7 +238,8 @@ def test_materials_carry_safety_always_growth_for_buffett_s_full_research_and_th
         screen = codex.prepare(connection, skills, CIK, AS_OF, "screen")
         munger = codex.prepare(connection, skills, CIK, AS_OF, "full", master="munger")
     assert full["skills"] == ["buffett-investing", "business-moat", "financial-forensics", "growth-runway"]
-    assert task.settings["evidence_sources"] == ["growth"]
+    # The fixture is cyclical, so the cycle records join as a class addition and are listed with the growth history.
+    assert task.settings["evidence_sources"] == ["cycle", "growth"]
     assert "## growth-runway/references/runway.md" in full["instructions"]
     assert "growth_runway 回答" in full["instructions"]
     for prepared in (full, screen, munger):

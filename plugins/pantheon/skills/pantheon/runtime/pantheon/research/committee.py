@@ -170,6 +170,7 @@ def prepare(connection, skills, cik, as_of, mode, members, *, spec=None, revise=
             "committee": {"members": list(members), "role": "member"},
             "baseline": {"memo_id": baseline["id"], "as_of": baseline["as_of"]} if baseline else None,
             "skills": list(dict.fromkeys(path.split("/", 1)[0] for path in task.methods)),
+            "dispatch": task.settings.get("dispatch", []),
             "instructions": task.instructions, "research": json.loads(payload),
             "draft_version": task.settings["draft_version"],
         }

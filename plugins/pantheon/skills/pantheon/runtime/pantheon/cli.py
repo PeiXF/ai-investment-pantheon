@@ -194,6 +194,12 @@ def accession_number(value):
     return value
 
 
+def company_classes(evidence):
+    """The company's classes (K-) for the terminal summary: they decide which methods and evidence were added."""
+    record = next(iter(evidence.get("classification", ())), {})
+    return {"labels": record.get("labels", []), "status": record.get("status", "missing")}
+
+
 def fetch_for_research(connection, args, extras=None):
     if args.cached_only:
         return None
@@ -538,6 +544,7 @@ def write_committee(args, result, scenarios, sources):
         pages = len(codex.pages(material))
         draft = run / "drafts" / f"{key}.json"
         members.append({"master": key, "name": MASTERS[key].name, "skills": material["skills"],
+                        "dispatch": material["dispatch"],
                         "baseline": material["baseline"], "materials": str(path), "pages": pages, "draft": str(draft),
                         "brief": member_brief(MASTERS[key].name, key, subject, result["as_of"], args.mode, path, pages,
                                               draft, run, args.db),
@@ -548,7 +555,7 @@ def write_committee(args, result, scenarios, sources):
         **{field: result[field] for field in ("status", "as_of", "mode", "members", "research_key", "baseline")},
         **({"treasury": result["treasury"]} if "treasury" in result else {}),
         **({"excluded": result["excluded"]} if "excluded" in result else {}),
-        "prepared": str(run), "draft_version": first["draft_version"],
+        "prepared": str(run), "draft_version": first["draft_version"], "classification": company_classes(evidence),
         "evidence_counts": {key: len(value) for key, value in evidence.items() if isinstance(value, list)},
         **({"market_status": evidence["market_status"]} if "market_status" in evidence else {}),
         "independent_drafts": members,
@@ -879,8 +886,9 @@ def execute(args):
                 quoted = shlex.quote(str(output))
                 draft_option = "" if result.get("reusable_memo_id") else " --draft draft.json"
                 return {**{key: result[key] for key in ("status", "as_of", "master", "research_key", "baseline",
-                                                        "skills", "draft_version")},
+                                                        "skills", "dispatch", "draft_version")},
                         **{key: result[key] for key in ("job_id", "reusable_memo_id", "treasury") if key in result},
+                        "classification": company_classes(evidence),
                         "output": str(output), "pages": len(codex.pages(result)),
                         "evidence_counts": {key: len(value) for key, value in evidence.items()
                                             if isinstance(value, list)},

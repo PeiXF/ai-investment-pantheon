@@ -1,12 +1,13 @@
 """Conditions on the evidence of one research.
 
 A master may require some of them before joining the default committee (Master.requires), and research loads
-resources on them: market-expectations joins once a reverse DCF is solved. Later steps add conditions such as a
-company class and resources each master loads on them.
+resources on them (masters.ADDITIONS and Master.additions): market-expectations joins once a reverse DCF is solved,
+and each company class (class:<key>, from the K- record) adds the specialist methods and evidence it calls for.
 """
 
 from types import MappingProxyType
 
+from ..finance.classification import CLASSES
 from . import market
 
 
@@ -18,10 +19,17 @@ def _reverse_dcf(evidence):
     return any(row["status"] == "ok" for row in evidence.get("expectations", ()))
 
 
+def _classed(key):
+    def test(evidence):
+        return any(key in (row.get("value") or ()) for row in evidence.get("classification", ()))
+    return test
+
+
 # Name: (what is missing when the condition fails, how to supply it, test on the evidence).
 CONDITIONS = MappingProxyType({
     "verified_quote": ("已核实报价", "在情景文件顶层写 quote，记录数据授权，且早于研究截止不超过 7 天", _verified_quote),
     "reverse_dcf": ("反向 DCF", "有已核实报价，并在情景文件加 expectations", _reverse_dcf),
+    **{f"class:{key}": (f"{label}类别", f"公司类别（K-）含{label}", _classed(key)) for key, label in CLASSES.items()},
 })
 
 
