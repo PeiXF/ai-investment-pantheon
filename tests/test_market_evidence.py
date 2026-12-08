@@ -1,5 +1,6 @@
 """Market evidence: the official 10-year Treasury yield (Y-) and a licensed quote (Q-) join the evidence package."""
 
+import io
 import json
 from copy import deepcopy
 from pathlib import Path
@@ -15,6 +16,7 @@ from pantheon.research.workflow import show
 from pantheon.skills import Skills
 from pantheon.storage.db import database
 from test_committee import AS_OF, CIK, member_draft, run
+from test_sec import Scripted, refusal
 
 FIXTURES = Path(__file__).parent / "fixtures"
 RATES = FIXTURES / "treasury"
@@ -246,6 +248,36 @@ def test_doctor_checks_the_treasury_domain(tmp_path, capsys, monkeypatch):
     monkeypatch.setattr(treasury.TreasuryHTTP, "get_year", refused)
     failed = run(capsys, *data, "doctor", "--check-treasury", code=1)
     assert failed["treasury_connection"]["home.treasury.gov"]["category"] == "http"
+
+
+def test_treasury_requests_retry_only_what_can_recover(monkeypatch):
+    waits = []
+    opener = Scripted(refusal(503), TimeoutError("slow"), YEAR_FILE.read_bytes())
+    client = treasury.TreasuryHTTP(opener=opener, sleep=waits.append)
+    assert client.get_year(2024) == YEAR_FILE.read_bytes() and waits == [1, 2]
+
+    for answer, category, calls in ((refusal(404), "http", 1), (PermissionError("denied"), "permission", 1),
+                                    (TimeoutError("slow"), "timeout", 3)):
+        opener = Scripted(*[answer] * calls)
+        with pytest.raises(treasury.TreasuryRequestError, match="home.treasury.gov") as error:
+            treasury.TreasuryHTTP(opener=opener, sleep=lambda _: None).get_year(2024)
+        assert error.value.category == category and opener.calls == calls
+
+    monkeypatch.setattr(treasury, "MAX_BYTES", 1024 * 1024)
+    with pytest.raises(ValueError, match="财政部响应超过 1 MiB：2024"):
+        treasury.TreasuryHTTP(opener=Scripted(b" " * (1024 * 1024 + 1)), sleep=lambda _: None).get_year(2024)
+
+
+def test_treasury_requests_carry_no_user_identity():
+    class Recording:
+        def open(self, request, timeout):
+            self.request = request
+            return io.BytesIO(b"<feed/>")
+
+    opener = Recording()
+    treasury.TreasuryHTTP(opener=opener).get_year(2024)
+    assert opener.request.get_header("User-agent") == "AI Investment Pantheon"
+    assert opener.request.full_url.endswith("/par-yield-curve-rates-2024.xml")
 
 
 def test_prepare_refreshes_yields_only_for_sec_companies_and_never_offline(db, monkeypatch):

@@ -1,11 +1,14 @@
 import io
 import json
 import socket
+import time
+from email.utils import formatdate
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 
 import pytest
 
+from pantheon.edgar import sec
 from pantheon.storage.db import database
 from pantheon.edgar.facts import facts_at, filings_at
 from pantheon.edgar.sec import (
@@ -141,6 +144,57 @@ def test_http_retries_and_identity():
     assert client.get("/submissions/test.json") == {"ok": True}
     assert opener.calls == 2
     assert waits[0] == 2
+
+
+class Scripted:
+    """An opener that answers each request with the next scripted response or error."""
+
+    def __init__(self, *answers):
+        self.answers, self.calls = list(answers), 0
+
+    def open(self, request, timeout):
+        self.calls += 1
+        answer = self.answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return io.BytesIO(answer)
+
+
+def refusal(code, retry_after=None):
+    headers = {"Retry-After": retry_after} if retry_after is not None else {}
+    return HTTPError("https://data.sec.gov/x", code, "refused", headers, io.BytesIO())
+
+
+@pytest.mark.parametrize("retry_after, low, high", [
+    (9, 7, 10),        # an HTTP date nine seconds ahead: wait until then
+    ("soon", 1, 1),    # unreadable: the usual backoff
+])
+def test_retry_after_may_be_a_date_and_an_unreadable_one_keeps_the_backoff(retry_after, low, high):
+    if isinstance(retry_after, int):
+        retry_after = formatdate(time.time() + retry_after, usegmt=True)
+    waits = []
+    opener = Scripted(refusal(503, retry_after), b'{"ok": true}')
+    client = SecHTTP("Tests tests@example.invalid", opener=opener, sleep=waits.append)
+    assert client.get("/submissions/test.json") == {"ok": True}
+    assert opener.calls == 2 and low <= waits[0] <= high
+
+
+def test_a_long_retry_after_a_forbidden_request_or_an_oversize_response_stop_at_once(monkeypatch):
+    client = SecHTTP("Tests tests@example.invalid", opener=Scripted(refusal(429, "120")), sleep=lambda _: None)
+    with pytest.raises(SecRequestError, match="要求等待 120 秒后再试"):
+        client.get("/submissions/test.json")
+    opener = Scripted(refusal(403))
+    client = SecHTTP("Tests tests@example.invalid", opener=opener, sleep=lambda _: None)
+    with pytest.raises(SecRequestError, match="HTTP 403，请核查 SEC 联系方式") as error:
+        client.get("/submissions/test.json")
+    assert error.value.category == "http" and opener.calls == 1
+
+    monkeypatch.setattr(sec, "MAX_JSON_BYTES", 1024 * 1024)
+    opener = Scripted(b" " * (1024 * 1024 + 1))
+    client = SecHTTP("Tests tests@example.invalid", opener=opener, sleep=lambda _: None)
+    with pytest.raises(ValueError, match="SEC 响应超过 1 MiB：/submissions/test.json"):
+        client.get("/submissions/test.json")
+    assert opener.calls == 1
 
 
 @pytest.mark.parametrize("dns_errno, expected_calls", [(socket.EAI_NONAME, 1), (socket.EAI_AGAIN, 4)])

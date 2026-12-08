@@ -45,6 +45,7 @@ PUBLIC_FILES = (
     "scripts/build_release.py",
     "scripts/codex_skill_cli.py",
     "scripts/smoke_codex_marketplace.py",
+    "tests/annual_reports.py",
     "tests/conftest.py",
     "tests/run_offline.py",
     "tests/fixtures/dcf-single.json",

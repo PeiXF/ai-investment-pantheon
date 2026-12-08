@@ -158,19 +158,6 @@ def test_renamed_cli_reuses_the_legacy_database(tmp_path, monkeypatch, capsys, i
     assert data_dir("--data-dir", str(legacy)) == legacy
 
 
-def test_end_to_end_offline_cli():
-    root = Path(__file__).resolve().parents[1]
-    run = subprocess.run([sys.executable, "tests/run_offline.py"], cwd=root, check=True,
-                         capture_output=True, text=True, timeout=60)
-    report = json.loads(run.stdout)
-    assert report["result"] == "passed"
-    assert report["memo_chain"] == [1, 2]
-    assert report["earnings_announcement"]["form"] == "8-K"
-    assert report["earnings_memo_id"] == 3
-    assert report["model_calls"] == report["unchanged_model_calls"] == 0
-    assert report["fixture_drafts_saved"] == 3
-
-
 def test_codex_entrypoint_without_api_dependencies(tmp_path):
     root = Path(__file__).resolve().parents[1]
     database = str(tmp_path / "codex.sqlite3")

@@ -1,5 +1,6 @@
 """Financial safety (S-): Graham's measures from annual SEC data, with his figures kept only as references."""
 
+from annual_reports import annual, instant, seed_annual_reports
 from pantheon.finance import safety
 from pantheon.research.evidence import tier
 from pantheon.research.report import safety_lines
@@ -13,28 +14,15 @@ QUOTE = {"id": "Q-0000000000000001", "value": "2.50", "license": "fixture licens
 def seed(path, years, *, extra=()):
     """One 10-K per fiscal year. `years` maps a year to {tag: value} for duration facts and {"@tag": value} for
     instants at the fiscal year end; `extra` adds (taxonomy, tag, unit, end, value) instants to the last filing."""
-    with database(path) as connection:
-        connection.execute("INSERT INTO company VALUES (?, 'Safety Co', '[\"SAFE\"]', '[\"NYSE\"]', '3500', "
-                           "'fixture', '2025-01-01T00:00:00+00:00')", (CIK,))
-        ordered = sorted(years)
-        for index, year in enumerate(ordered):
-            accession = f"0000000042-{year % 100:02d}-{index:06d}"
-            filed, available = f"{year + 1}-02-15", f"{year + 1}-02-15T21:00:00.000000+00:00"
-            connection.execute(
-                "INSERT INTO filing (cik, accession, form, filed, period_end, accepted_at, available_at, source, "
-                "submissions_source, fetched_at) VALUES (?, ?, '10-K', ?, ?, ?, ?, 'https://www.sec.gov/x', 'x', ?)",
-                (CIK, accession, filed, f"{year}-12-31", available, available, available))
-            rows = [("us-gaap", tag.lstrip("@"), "USD", "" if tag.startswith("@") else f"{year}-01-01",
-                     f"{year}-12-31", "instant" if tag.startswith("@") else "annual", value)
-                    for tag, value in years[year].items() if value is not None]
-            if year == ordered[-1]:
-                rows.extend((taxonomy, tag, unit, "", end, "instant", value) for taxonomy, tag, unit, end, value in extra)
-            for taxonomy, tag, unit, start, end, kind, value in rows:
-                connection.execute(
-                    "INSERT INTO observation VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'x', ?)",
-                    (f"{year}{taxonomy}{tag}{end}", CIK, accession, taxonomy, tag, unit, start, end, kind, str(value),
-                     filed, available, available))
-        connection.commit()
+    ordered = sorted(years)
+    reports = []
+    for year in ordered:
+        facts = [instant(tag[1:], value, f"{year}-12-31") if tag.startswith("@") else annual(tag, value, year)
+                 for tag, value in years[year].items()]
+        if year == ordered[-1]:
+            facts += [instant(tag, value, end, taxonomy=taxonomy, unit=unit) for taxonomy, tag, unit, end, value in extra]
+        reports.append((year, facts))
+    seed_annual_reports(path, CIK, reports, prefix="0000000042", name="Safety Co", ticker="SAFE")
 
 
 def measures(tmp_path, years, *, extra=(), quote=None):

@@ -1,5 +1,7 @@
 from datetime import date, timedelta
 
+import pytest
+
 from pantheon.storage.db import database
 from pantheon.finance.metrics import (
     CASH, CFO, DEPRECIATION, EQUITY, FINANCE_LEASES, LONG_CURRENT, LONG_DEBT,
@@ -228,3 +230,50 @@ def test_supplementary_views_add_leases_investments_and_sbc_without_changing_cor
         assert views[key]["status"] == "missing" and views[key]["value"] is None
     assert baseline["supplementary"]["net_debt_with_leases"]["status"] == "missing"
     assert baseline["supplementary"]["net_debt_less_investments"]["value"] is None
+
+
+# Funded debt when filers fold finance leases into their debt lines ------------------------------------------------
+CONFLICT = ("noncomparable", "debt_scope_conflict")
+
+
+@pytest.mark.parametrize("balance, expected", [
+    # Combined debt with leases, less the current and noncurrent finance leases reported apart.
+    ({TOTAL_DEBT_WITH_LEASES: 100, "FinanceLeaseLiabilityCurrent": 4, "FinanceLeaseLiabilityNoncurrent": 6},
+     ("90", "combined_funded_debt_and_finance_leases_less_reported_finance_leases")),
+    # Only one side of the leases is reported, so the combined line cannot be cleaned and nothing else is there.
+    ({TOTAL_DEBT_WITH_LEASES: 100, "FinanceLeaseLiabilityCurrent": 4}, ("missing", "missing_inputs")),
+    # Long-term debt lines that include finance leases, cleaned line by line.
+    ({"LongTermDebtAndCapitalLeaseObligationsCurrent": 12, "FinanceLeaseLiabilityCurrent": 2, LONG_NONCURRENT: 30,
+      "ShortTermBorrowings": 5}, ("45", "long_term_debt_plus_short_term_borrowings")),
+    ({LONG_CURRENT: 10, "LongTermDebtAndCapitalLeaseObligations": 38, "FinanceLeaseLiabilityNoncurrent": 8,
+      "ShortTermBorrowings": 0}, ("40", "long_term_debt_plus_short_term_borrowings")),
+    ({"LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities": 50, FINANCE_LEASES[0]: 10,
+      "ShortTermBorrowings": 5}, ("45", "long_term_debt_plus_short_term_borrowings")),
+    # DebtCurrent with finance leases inside, beside the noncurrent debt or the current portion of long-term debt.
+    ({LONG_NONCURRENT: 30, "DebtCurrent": 12, "FinanceLeaseLiabilityCurrent": 2},
+     ("40", "noncurrent_funded_debt_plus_current_debt_less_finance_leases")),
+    ({LONG_DEBT: 40, LONG_CURRENT: 10, LONG_NONCURRENT: 30, "DebtCurrent": 17, "FinanceLeaseLiabilityCurrent": 2},
+     ("45", "long_term_debt_plus_reconciled_short_term_borrowings")),
+    # Lines that cannot all be true are a scope conflict, not a guess.
+    ({TOTAL_DEBT_WITH_LEASES: 5, FINANCE_LEASES[0]: 10}, CONFLICT),
+    ({LONG_DEBT: 50, LONG_CURRENT: 10, LONG_NONCURRENT: 30, "ShortTermBorrowings": 0}, CONFLICT),
+    ({LONG_DEBT: 40, "ShortTermBorrowings": 5, "CommercialPaper": 8}, CONFLICT),
+    ({LONG_NONCURRENT: 30, "DebtCurrent": 12, "FinanceLeaseLiabilityCurrent": 2, "CommercialPaper": 11}, CONFLICT),
+    ({LONG_DEBT: 40, LONG_CURRENT: 10, LONG_NONCURRENT: 30, "DebtCurrent": 11, "FinanceLeaseLiabilityCurrent": 2},
+     CONFLICT),
+])
+def test_finance_leases_leave_funded_debt_or_stop_at_a_scope_conflict(balance, expected):
+    start, end, filed = PERIODS[0]
+    with database(":memory:") as connection:
+        issuer(connection)
+        report = filing(connection, CIK, filed, end)
+        observations(connection, CIK, report, start, end, {OPERATING_INCOME: 50, DEPRECIATION[0]: 10})
+        observations(connection, CIK, report, "", end, {CASH: 30, **balance})
+        metric = extract_metrics(connection, CIK, CUT)["metrics"]["net_debt"]
+    if expected[0] in ("missing", "noncomparable"):
+        assert (metric["status"], metric.get("code")) == expected and metric["value"] is None
+    else:
+        funded, method = expected
+        assert metric["details"]["funded_debt"] == funded and metric["details"]["debt_method"] == method
+        assert metric["value"] == str(int(funded) - 30)
+        assert {source["tag"] for source in metric["sources"]} == {CASH, *balance}

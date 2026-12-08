@@ -50,6 +50,8 @@ TARGETS = {
     "backlog": re.compile(r"\bremaining performance obligations?\b|\bbacklog\b", re.IGNORECASE),
 }
 SCREEN_FIELDS = ("roic_pct", "ebitda", "net_debt", "net_debt_to_ebitda")
+# Graham's references compare a measure with his figure; short coverage must not read as a failure.
+VERDICTS = {True: "met", False: "not_met", None: "not_comparable"}
 YEAR_FIELDS = ("fcf", "ebitda", "invested_capital", "roic_pct", "revenue")
 
 
@@ -211,6 +213,16 @@ def screen_coverage(connection, cik, as_of):
     return {key: {"status": item["status"], "code": item["code"]} for key, item in fields.items()}
 
 
+def derived(evidence):
+    """The safety (S-) and growth (G-) records a full research carries, reduced to what a reader is told."""
+    safety = {row["metric"]: {"status": row["status"], "code": row["code"],
+                              **({"reference": VERDICTS[row["meets_reference"]]} if "meets_reference" in row else {})}
+              for row in evidence.get("safety", [])}
+    growth = {row["metric"]: {"status": row["status"], "code": row["code"], "label": row["label"]}
+              for row in evidence.get("growth", [])}
+    return safety, growth
+
+
 def prepared(connection, skills, company, mode):
     """Prepare as Codex would; return its size summary and the evidence it actually carries."""
     try:
@@ -236,11 +248,13 @@ def measure(connection, client, company, skills):
     present = target_hits(blocks)
     modes = {}
     segments = {}
+    safety, growth = {}, {}
     for mode in MODES:
         preparation, evidence = prepared(connection, skills, company, mode)
         # A failed preparation has no payload; fall back to the unbudgeted selection.
         passages = evidence["passages"] if evidence else cached_excerpts(connection, cik, filings, mode)
         if mode == "full" and evidence:
+            safety, growth = derived(evidence)
             segments = Counter(row["category"] for row in evidence.get("segment_facts", []))
             segments["annual_segment_revenue"] = sum(
                 row["category"] == "segments" and row["tag"] in REVENUE and row["accession"] in annual_accessions
@@ -260,13 +274,15 @@ def measure(connection, client, company, skills):
         "targets_present": {kind: len(rows) for kind, rows in present.items()},
         "target_examples": {kind: rows[0]["text"][:240] for kind, rows in present.items() if rows},
         "modes": modes, "screen": screen_coverage(connection, cik, as_of), "segment_facts": dict(segments),
+        "safety": safety, "growth": growth,
         "dimensions": texts["full"].get("dimensions"),
     }
 
 
 def summarize(companies):
     measured = [row for row in companies if row["status"] == "ok"]
-    summary = {"companies": len(companies), "measured": len(measured), "modes": {}, "target_recall": {}, "screen": {}}
+    summary = {"companies": len(companies), "measured": len(measured), "modes": {}, "target_recall": {}, "screen": {},
+               "safety": {}, "growth": {}}
     for mode in MODES:
         rows = [row["modes"][mode] for row in measured]
         prepared = [row["prepare"] for row in rows]
@@ -296,6 +312,22 @@ def summarize(companies):
         statuses = Counter(row["screen"][field]["status"] for row in measured)
         codes = Counter(row["screen"][field]["code"] for row in measured if row["screen"][field]["code"])
         summary["screen"][field] = {**dict(sorted(statuses.items())), "codes": dict(sorted(codes.items()))}
+    summary["safety"], summary["growth"] = derived_summary(measured, "safety"), derived_summary(measured, "growth")
+    return summary
+
+
+def derived_summary(measured, kind):
+    """Per metric: statuses and codes across companies, with Graham's verdicts or the growth labels shown."""
+    summary = {}
+    for metric in dict.fromkeys(metric for row in measured for metric in row.get(kind, {})):
+        rows = [row[kind][metric] for row in measured if metric in row.get(kind, {})]
+        entry = {**dict(sorted(Counter(item["status"] for item in rows).items())),
+                 "codes": dict(sorted(Counter(item["code"] for item in rows if item["code"]).items()))}
+        if kind == "safety":
+            entry["reference"] = dict(sorted(Counter(item["reference"] for item in rows if "reference" in item).items()))
+        else:
+            entry["labels"] = sorted({item["label"] for item in rows})
+        summary[metric] = entry
     return summary
 
 
