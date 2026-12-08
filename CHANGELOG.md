@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The real-company check (`acceptance/real_fixtures.py check`) also reports the financial safety (`S-`) and growth (`G-`) records of each full research: per metric, the statuses and reason codes across companies, how many meet Graham's reference, miss it or have too few stored annual reports to compare, and the growth labels readers see. The three misleading statements fixed in 2.6.1 would have shown up there.
+- Tests now cover funded debt when filers fold finance leases into their debt lines, including the scope conflicts that stop the measure; the batch-screening and update-date scripts that ship with Buffett's skill; SEC and Treasury request failures (dated and long `Retry-After`, oversize responses, statuses that are not retried); and refreshing a screening universe with a predecessor issuer. The offline demo (`tests/run_offline.py`) runs once in CI instead of also inside pytest, the master dispatch tests read each master's base plan from the registry, and three test files share one way to write synthetic annual reports.
+
 ## 2.7.0 · 2026-12-08
 
 - Dispatch research resources by company class. The conditions table gains one condition per Lynch class (`class:<key>`, read from the `K-` record), and the master registry gains additions: methods and evidence a research adds when the evidence meets a condition. Shared additions apply to every master, and `Master.additions` holds a master's own. A reverse DCF still brings `market-expectations`, now through the same table.

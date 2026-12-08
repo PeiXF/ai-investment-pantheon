@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from annual_reports import annual, instant, seed_annual_reports
 from pantheon.edgar import treasury
 from pantheon.edgar.sec import SecFixture, sync
 from pantheon.finance import classification, expectations
@@ -69,31 +70,16 @@ def test_implied_return_and_duration_match_the_forward_model():
 def seed(path, years, *, equity=None, shares=None, revenue_tag=lambda year: "Revenues",
          operating_tag="OperatingIncomeLoss"):
     """A company with one 10-K per fiscal year and the given revenue, net income and operating income."""
-    with database(path) as connection:
-        connection.execute("INSERT INTO company VALUES (?, 'Synthetic Co', '[\"SYNT\"]', '[\"NYSE\"]', '3500', "
-                           "'fixture', '2025-01-01T00:00:00+00:00')", (CIK,))
-        for index, (year, revenue, net, operating) in enumerate(years):
-            accession = f"0000000001-{year % 100:02d}-{index:06d}"
-            filed = f"{year + 1}-02-15"
-            available = f"{year + 1}-02-15T21:00:00.000000+00:00"
-            connection.execute(
-                "INSERT INTO filing (cik, accession, form, filed, period_end, accepted_at, available_at, source, "
-                "submissions_source, fetched_at) VALUES (?, ?, '10-K', ?, ?, ?, ?, 'https://www.sec.gov/x', 'x', ?)",
-                (CIK, accession, filed, f"{year}-12-31", available, available, available))
-            facts = [(revenue_tag(year), revenue), ("NetIncomeLoss", net), (operating_tag, operating)]
-            if index == len(years) - 1:
-                facts += [("StockholdersEquity", equity), ("EntityCommonStockSharesOutstanding", shares)]
-            for tag, value in facts:
-                if value is None:
-                    continue
-                instant = tag in ("StockholdersEquity", "EntityCommonStockSharesOutstanding")
-                connection.execute(
-                    "INSERT INTO observation VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'x', ?)",
-                    (f"{year}{tag}", CIK, accession,
-                     "dei" if tag.startswith("Entity") else "us-gaap", tag,
-                     "shares" if tag.startswith("Entity") else "USD", "" if instant else f"{year}-01-01",
-                     f"{year}-12-31", "instant" if instant else "annual", str(value), filed, available, available))
-        connection.commit()
+    reports = []
+    for index, (year, revenue, net, operating) in enumerate(years):
+        facts = [annual(revenue_tag(year), revenue, year), annual("NetIncomeLoss", net, year),
+                 annual(operating_tag, operating, year)]
+        if index == len(years) - 1:
+            facts += [instant("StockholdersEquity", equity, f"{year}-12-31"),
+                      instant("EntityCommonStockSharesOutstanding", shares, f"{year}-12-31", taxonomy="dei",
+                              unit="shares")]
+        reports.append((year, facts))
+    seed_annual_reports(path, CIK, reports, prefix="0000000001")
 
 
 def history(rate, *, start=1000, margin=Decimal("0.2"), years=range(2019, 2025)):

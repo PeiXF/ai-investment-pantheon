@@ -5,7 +5,8 @@ from pathlib import Path
 from pantheon.storage import ledger
 from pantheon.cli import main
 from pantheon.storage.db import database
-from pantheon.edgar.sec import cutoff_time
+from pantheon.edgar.sec import SecFixture, cutoff_time
+from pantheon.screening.universe import screen_universe
 from pantheon.skills import Skills
 from pantheon.finance.valuation import plan
 
@@ -40,6 +41,21 @@ def test_screen_cli_keeps_every_manifest_row_and_filing_sources(tmp_path, capsys
     assert sum(coverage["metrics"]["roic_pct"][status] for status in ("ok", "missing", "noncomparable")) == 1
     assert coverage["metrics"]["supplementary.fcf_after_sbc_y1"]["missing"] == 1
     assert "supplementary" in factual["evidence"] and summary["metric_coverage"] == coverage
+
+
+def test_refreshing_a_universe_syncs_predecessors_and_records_a_failed_issuer(tmp_path):
+    manifest = tmp_path / "universe.csv"
+    origin = "https://www.sec.gov/Archives/edgar/data/9999999999/999999999924000001/x.htm"
+    # The new issuer is not in the fixture; its predecessor, the fixture company, is synced through it.
+    manifest.write_text("ticker,cik,predecessor_cik,predecessor_through,predecessor_source\n"
+                        f"NEWC,0000000077,9999999999,2023-12-31,{origin}\n", encoding="utf-8")
+    with database(tmp_path / "research.sqlite3") as connection:
+        report = screen_universe(connection, manifest, "2024-08-19", client=SecFixture(FIXTURES / "sec/initial"),
+                                 archive_since="2023-01-01")
+        filings = connection.execute("SELECT count(*) FROM filing WHERE cik='9999999999'").fetchone()[0]
+    [row] = report["rows"]
+    assert row["ticker"] == "NEWC" and "CIK0000000077" in row["sync"]["error"]
+    assert row["evidence"]["data_issue"] == "尚未入库 SEC 申报" and filings == 3
 
 
 def test_screen_review_reuses_only_point_in_time_memos_and_records_the_tradeoff(tmp_path, capsys):

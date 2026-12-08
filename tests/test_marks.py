@@ -3,6 +3,7 @@
 import pytest
 
 from acceptance.blind_review import rubric
+from annual_reports import add_annual_report, annual, instant, seed_annual_reports
 from pantheon import masters
 from pantheon.edgar.sec import SecFixture, sync
 from pantheon.finance import cycle
@@ -23,28 +24,14 @@ PRETAX = "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsN
 
 def seed(path, rows, *, income_tag="OperatingIncomeLoss"):
     """One 10-K per fiscal year with revenue, an income line and closing total assets (and the first opening)."""
-    with database(path) as connection:
-        connection.execute("INSERT INTO company VALUES (?, 'Synthetic Co', '[\"SYNT\"]', '[\"NYSE\"]', '3500', "
-                           "'fixture', '2025-01-01T00:00:00+00:00')", (CIK,))
-        for index, (year, revenue, income, assets) in enumerate(rows):
-            accession = f"0000000002-{year % 100:02d}-{index:06d}"
-            filed, available = f"{year + 1}-02-15", f"{year + 1}-02-15T21:00:00.000000+00:00"
-            connection.execute(
-                "INSERT INTO filing (cik, accession, form, filed, period_end, accepted_at, available_at, source, "
-                "submissions_source, fetched_at) VALUES (?, ?, '10-K', ?, ?, ?, ?, 'https://www.sec.gov/x', 'x', ?)",
-                (CIK, accession, filed, f"{year}-12-31", available, available, available))
-            facts = [("Revenues", "annual", f"{year}-12-31", revenue), (income_tag, "annual", f"{year}-12-31", income),
-                     ("Assets", "instant", f"{year}-12-31", assets)]
-            if index == 0:
-                facts.append(("Assets", "instant", f"{year - 1}-12-31", assets))
-            for tag, kind, end, value in facts:
-                if value is None:
-                    continue
-                connection.execute(
-                    "INSERT INTO observation VALUES (?, ?, ?, 'us-gaap', ?, 'USD', ?, ?, ?, ?, ?, ?, 'x', ?)",
-                    (f"{year}{tag}{end}", CIK, accession, tag, "" if kind == "instant" else f"{year}-01-01", end,
-                     kind, str(value), filed, available, available))
-        connection.commit()
+    reports = []
+    for index, (year, revenue, income, assets) in enumerate(rows):
+        facts = [annual("Revenues", revenue, year), annual(income_tag, income, year),
+                 instant("Assets", assets, f"{year}-12-31")]
+        if index == 0:
+            facts.append(instant("Assets", assets, f"{year - 1}-12-31"))
+        reports.append((year, facts))
+    seed_annual_reports(path, CIK, reports, prefix="0000000002")
 
 
 def positions(tmp_path, rows, **options):
@@ -143,25 +130,16 @@ def extend_history(connection):
     """Five earlier 10-Ks and the 2023 operating income, so the fixture company has six comparable years."""
     for year, revenue, operating, assets in ((2018, 600, 90, 260), (2019, 650, 104, 270), (2020, 500, 25, 280),
                                              (2021, 700, 140, 285), (2022, 750, 165, 290)):
-        accession = f"9999999999-{year % 100 + 1:02d}-000009"
-        filed, available = f"{year + 1}-02-20", f"{year + 1}-02-20T14:30:00.000000+00:00"
-        connection.execute(
-            "INSERT INTO filing (cik, accession, form, filed, period_end, accepted_at, available_at, source, "
-            "submissions_source, fetched_at) VALUES (?, ?, '10-K', ?, ?, ?, ?, 'https://www.sec.gov/x', 'x', ?)",
-            (CIK, accession, filed, f"{year}-12-31", available, available, available))
-        facts = [("RevenueFromContractWithCustomerExcludingAssessedTax", "annual", revenue),
-                 ("OperatingIncomeLoss", "annual", operating), ("Assets", "instant", assets)]
+        facts = [annual("RevenueFromContractWithCustomerExcludingAssessedTax", revenue * 1_000_000, year),
+                 annual("OperatingIncomeLoss", operating * 1_000_000, year),
+                 instant("Assets", assets * 1_000_000, f"{year}-12-31")]
         if year == 2018:
-            facts.append(("Assets", "opening", 250))
-        for tag, kind, value in facts:
-            end = f"{year - 1}-12-31" if kind == "opening" else f"{year}-12-31"
-            instant = kind != "annual"
-            connection.execute(
-                "INSERT INTO observation VALUES (?, ?, ?, 'us-gaap', ?, 'USD', ?, ?, ?, ?, ?, ?, 'x', ?)",
-                (f"history-{year}-{tag}-{kind}", CIK, accession, tag, "" if instant else f"{year}-01-01", end,
-                 "instant" if instant else "annual", str(value * 1_000_000), filed, available, available))
+            facts.append(instant("Assets", 250_000_000, "2017-12-31"))
+        add_annual_report(connection, CIK, f"9999999999-{year % 100 + 1:02d}-000009", year, facts,
+                          filed=f"{year + 1}-02-20", available=f"{year + 1}-02-20T14:30:00.000000+00:00")
     connection.execute(
-        "INSERT INTO observation VALUES ('history-2023-operating', ?, '9999999999-24-000001', 'us-gaap', "
+        "INSERT INTO observation (id, cik, accession, taxonomy, tag, unit, start, end, kind, value, fact_filed, "
+        "available_at, source, fetched_at) VALUES ('history-2023-operating', ?, '9999999999-24-000001', 'us-gaap', "
         "'OperatingIncomeLoss', 'USD', '2023-01-01', '2023-12-31', 'annual', '200000000', '2024-02-20', "
         "'2024-02-20T14:30:00.000000+00:00', 'x', '2024-02-20T14:30:00.000000+00:00')", (CIK,))
     connection.commit()

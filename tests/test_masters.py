@@ -264,20 +264,15 @@ def test_master_skills_do_not_overlap():
 
 
 # Dispatch by company class ----------------------------------------------------------------------------------------
-BASE_PLANS = {
-    ("buffett", "screen"): {"buffett-investing"},
-    ("buffett", "moat"): {"buffett-investing", "business-moat"},
-    ("buffett", "financial"): {"buffett-investing", "financial-forensics"},
-    ("buffett", "full"): {"buffett-investing", "business-moat", "financial-forensics", "growth-runway"},
-    ("munger", "screen"): {"munger-investing"},
-    ("munger", "moat"): {"munger-investing", "business-moat"},
-    ("munger", "financial"): {"munger-investing", "financial-forensics"},
-    ("munger", "full"): {"munger-investing", "business-moat", "financial-forensics"},
-    ("marks", "screen"): {"marks-investing"},
-    ("marks", "full"): {"marks-investing", "financial-forensics"},
-}
-OWN_SOURCES = {("buffett", "full"): {"growth"}, ("munger", "financial"): {"proxy"}, ("munger", "full"): {"proxy"},
-               ("marks", "screen"): {"cycle"}, ("marks", "full"): {"cycle"}}
+SCOPES = [(key, mode) for key, master in MASTERS.items() for mode in master.modes]
+
+
+def registered(key, mode):
+    """What a master loads when no condition is met: its plan and evidence as the registry declares them."""
+    master = MASTERS[key]
+    return set(master.plan(mode)), {source for source, modes in master.evidence if mode in modes}
+
+
 # What each class adds for every master: skills by research mode, and evidence in every mode.
 BY_CLASS = {
     "slow_grower": ({}, set()),
@@ -300,13 +295,13 @@ def loaded(key, mode, evidence):
 
 
 def test_every_company_class_has_its_load_combination_for_each_master():
-    assert set(BY_CLASS) == set(CLASSES) and set(BASE_PLANS) == {(key, mode) for key, master in MASTERS.items()
-                                                                   for mode in master.modes}
+    assert set(BY_CLASS) == set(CLASSES)
     for kind, (skills_by_mode, sources) in BY_CLASS.items():
-        for (key, mode), base in BASE_PLANS.items():
+        for key, mode in SCOPES:
+            base, own = registered(key, mode)
             skills, collected, methods = loaded(key, mode, classed(kind))
             assert skills == base | skills_by_mode.get(mode, set()), (kind, key, mode)
-            assert collected == OWN_SOURCES.get((key, mode), set()) | sources, (kind, key, mode)
+            assert collected == own | sources, (kind, key, mode)
             if "financial-forensics" in skills_by_mode.get(mode, ()):
                 # The class adds the method and its review table, not the valuation handoff.
                 assert "financial-forensics/references/financial-review.md" in methods
@@ -317,16 +312,15 @@ def test_classes_combine_and_an_unknown_class_adds_nothing():
     skills, collected, _ = loaded("munger", "screen", classed("turnaround", "asset_play", "stalwart"))
     assert skills == {"munger-investing", "financial-forensics"} and collected == {"growth"}
     for evidence in ({}, classed(status="missing")):
-        for (key, mode), base in BASE_PLANS.items():
-            skills, collected, _ = loaded(key, mode, evidence)
-            assert skills == base and collected == OWN_SOURCES.get((key, mode), set())
+        for key, mode in SCOPES:
+            assert loaded(key, mode, evidence)[:2] == registered(key, mode)
 
 
 def test_a_reverse_dcf_adds_market_expectations_through_the_same_table():
     evidence = {**classed("stalwart"), "expectations": [{"status": "ok"}]}
-    for (key, mode), base in BASE_PLANS.items():
+    for key, mode in SCOPES:
         skills, _, methods = loaded(key, mode, evidence)
-        assert skills == base | {"market-expectations"}
+        assert skills == registered(key, mode)[0] | {"market-expectations"}
         assert "market-expectations/references/reverse-dcf.md" in methods
     records = masters.get("marks").dispatch("screen", conditions.met(evidence))
     assert records == [

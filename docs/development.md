@@ -27,7 +27,7 @@ python acceptance/real_fixtures.py check --output work/real-check.json
 ```
 
 - `fetch` 走正式的 `sync` 和 `filing-text` 路径，经同一限速传输记录每个响应。已在清单里且本地存储完好的文件不再下载，`--refresh` 强制重下，`--only TICKER` 只处理指定公司。每处理完一家就写回清单。
-- `check` 不联网，把记录的文件回放进临时数据库，对每家公司的每个模式运行 sync、filing-text 和 codex-prepare。输出段落数和字节数、各模式是否选中集中度、分部和在手订单句子、prepare 的输入字节数和页数，以及筛查指标的 ok、missing、noncomparable 和原因码。文件缺失或哈希不符时逐项报出。
+- `check` 不联网，把记录的文件回放进临时数据库，对每家公司的每个模式运行 sync、filing-text 和 codex-prepare。输出段落数和字节数、各模式是否选中集中度、分部和在手订单句子、prepare 的输入字节数和页数，以及筛查指标的 ok、missing、noncomparable 和原因码。完整研究带出的财务安全（S-）和增长历史（G-）也逐项列出状态和原因码：格雷厄姆参照分为达到（met）、未达到（not_met）和年报不足以对照（not_comparable），增长记录列出读者看到的名称。文件缺失或哈希不符时逐项报出。
 - 目标句子按正文段落里的关键词识别，不含表格行，只用于测量。回放总用当前代码，所以改选段逻辑前后可在不同提交上对同一批文件运行 `check` 比较。
 
 ## 源码结构
@@ -160,7 +160,7 @@ python3 acceptance/blind_review.py score work/pair.json work/grades.json --key w
 2. 在 `pantheon/skills.py` 的 `VERSIONS` 中登记该 Skill 的方法版本，在 `scripts/build_codex_marketplace.py` 的 `METHODS` 中登记源目录。大师排在专业 Skill 之前。
 3. 在 `pantheon/masters.py` 中定义该大师的 `Master`，写明 `modes` 和 `sections`，再加入 `MASTERS`。
 4. 大师 Skill 的 `description` 限定为用户点名该大师时使用，并写明两个只属于该大师的触发语，与正文「视为进入」一行一致。新大师自动加入默认的投资委员会；声明了 `requires` 的大师只在本次证据满足条件时加入。
-5. 重新生成 Marketplace，运行自动测试。[`tests/test_masters.py`](../tests/test_masters.py) 会核对注册表与 Skill 目录、底稿字段和路由是否一致，并按六类公司逐一核对每位大师在每个模式加载的 Skill 和证据；新大师要在测试的 `BASE_PLANS` 中写明各模式的计划。
+5. 重新生成 Marketplace，运行自动测试。[`tests/test_masters.py`](../tests/test_masters.py) 会核对注册表与 Skill 目录、底稿字段和路由是否一致，并按六类公司逐一核对每位大师在每个模式加载的 Skill 和证据：基础计划直接读注册表，测试只写明各类公司追加什么，新大师不用改测试。
 
 这些方法源于原 AI Buffett 0.4.1 插件发行包。仓库保留每个研究方法的一份源文件，Marketplace 安装包由该目录生成。
 

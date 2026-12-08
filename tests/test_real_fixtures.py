@@ -6,7 +6,7 @@ from urllib.error import HTTPError
 
 import pytest
 
-from acceptance.real_fixtures import TARGETS, check, fetch, read_manifest, write_manifest
+from acceptance.real_fixtures import TARGETS, check, derived, derived_summary, fetch, read_manifest, write_manifest
 
 
 CIK = "9999999999"
@@ -105,6 +105,12 @@ def test_check_replays_offline_and_measures_passages_targets_and_coverage(record
     assert report["summary"]["segment_revenue"] == {"disclosed": 1, "covered": 1, "missed": []}
     # The quarterly report has no instance; the recorded 404s replay as a definitive miss, not a gap.
     assert {row["status"] for row in company["dimensions"]["sources"]} == {"loaded", "absent"}
+    # The full research's safety and growth records are measured too, as a reader would see them.
+    assert company["safety"]["earnings_stability"] == {"status": "missing", "code": "insufficient_history"}
+    assert company["growth"]["operating_margin"]["label"] == "增长·营业利润率"
+    assert report["summary"]["safety"]["dividend_record"] == {
+        "partial": 1, "codes": {"no_dividend_reported": 1}, "reference": {}}
+    assert set(report["summary"]["growth"]) == set(company["growth"])
 
 
 def test_check_reports_tampered_and_unrecorded_files(recorded):
@@ -119,6 +125,26 @@ def test_check_reports_tampered_and_unrecorded_files(recorded):
     manifest.write_text(json.dumps(data), encoding="utf-8")
     company = check(manifest, store)["companies"][0]
     assert company["status"] == "failed" and company["missing_files"] == [f"/api/xbrl/companyfacts/CIK{CIK}.json"]
+
+
+def test_short_coverage_is_counted_apart_from_a_failed_reference():
+    first = derived({
+        "safety": [{"metric": "earnings_stability", "status": "ok", "code": "calculated", "meets_reference": None},
+                   {"metric": "current_ratio", "status": "ok", "code": "calculated", "meets_reference": False},
+                   {"metric": "ncav", "status": "missing", "code": "missing_inputs"}],
+        "growth": [{"metric": "operating_margin", "status": "ok", "code": "calculated", "label": "增长·税前利润率"}],
+    })
+    second = derived({
+        "safety": [{"metric": "earnings_stability", "status": "ok", "code": "calculated", "meets_reference": True}],
+        "growth": [{"metric": "operating_margin", "status": "ok", "code": "calculated", "label": "增长·营业利润率"}],
+    })
+    measured = [dict(zip(("safety", "growth"), first)), dict(zip(("safety", "growth"), second))]
+    safety = derived_summary(measured, "safety")
+    assert safety["earnings_stability"] == {"ok": 2, "codes": {"calculated": 2},
+                                            "reference": {"met": 1, "not_comparable": 1}}
+    assert safety["current_ratio"]["reference"] == {"not_met": 1}
+    assert safety["ncav"] == {"missing": 1, "codes": {"missing_inputs": 1}, "reference": {}}
+    assert derived_summary(measured, "growth")["operating_margin"]["labels"] == sorted(["增长·营业利润率", "增长·税前利润率"])
 
 
 def test_target_detectors_skip_table_rows():
