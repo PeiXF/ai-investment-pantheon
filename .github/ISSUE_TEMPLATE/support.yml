@@ -17,4 +17,4 @@ body:
     id: environment
     attributes:
       label: AI Investment Pantheon version and installation method
-      placeholder: "2.7.0, Codex Marketplace on macOS"
+      placeholder: "2.8.0, Codex Marketplace on macOS"
