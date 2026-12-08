@@ -112,50 +112,34 @@ def test_chat_contact_choices_and_noninteractive_lookup(tmp_path, monkeypatch, c
 
 
 @pytest.mark.parametrize("installed", (True, False))
-def test_renamed_cli_reuses_the_legacy_database(tmp_path, monkeypatch, capsys, installed):
+def test_data_dir_is_pantheon_unless_chosen(tmp_path, monkeypatch, capsys, installed):
     from pantheon import cli
 
-    fixture = Path(__file__).resolve().parent / "fixtures/sec/initial"
     home = tmp_path / "home"
     source = tmp_path / "source"
     source.mkdir()
     monkeypatch.setattr(cli, "__file__", str(source / "pantheon/cli.py"))
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("USERPROFILE", str(home))
-    for variable in cli.DATA_DIR_VARIABLES:
-        monkeypatch.delenv(variable, raising=False)
-    if installed:
-        current, legacy, oldest = home / ".pantheon", home / ".pondux", home / ".ai-buffett"
-    else:
+    monkeypatch.delenv(cli.DATA_DIR_VARIABLE, raising=False)
+    if not installed:
         (source / "pyproject.toml").touch()
-        current, legacy, oldest = source / ".pantheon", source / ".pondux", source / ".buffett"
+    root = home if installed else source
 
     def data_dir(*args):
         assert cli.main([*args, "storage"]) == 0
         return Path(json.loads(capsys.readouterr().out)["data_dir"])
 
-    assert data_dir() == current
-    oldest.mkdir(parents=True)
-    assert data_dir() == oldest
-    assert cli.main(["--data-dir", str(legacy), "sync", "9999999999", "--fixture", str(fixture)]) == 0
-    capsys.readouterr()
-    current.mkdir()
-    (current / "sec-user-agent").write_text("Pondux example@example.com\n", encoding="utf-8")
-    assert data_dir() == legacy
-    assert cli.main(["filings", "9999999999", "--as-of", "2024-08-19"]) == 0
-    assert json.loads(capsys.readouterr().out)
-    assert not (current / "research.sqlite3").exists()
-    assert cli.main(["--data-dir", str(current), "sync", "9999999999", "--fixture", str(fixture)]) == 0
-    capsys.readouterr()
-    assert data_dir() == current
-
-    monkeypatch.setenv("BUFFETT_DATA_DIR", str(oldest))
-    assert data_dir() == oldest
-    monkeypatch.setenv("PONDUX_DATA_DIR", str(legacy))
-    assert data_dir() == legacy
-    monkeypatch.setenv("PANTHEON_DATA_DIR", str(current))
-    assert data_dir() == current
-    assert data_dir("--data-dir", str(legacy)) == legacy
+    # Directories and variables named after the project's earlier names are not read.
+    for name in (".pondux", ".buffett", ".ai-buffett"):
+        (root / name).mkdir(parents=True)
+        (root / name / "research.sqlite3").touch()
+    monkeypatch.setenv("PONDUX_DATA_DIR", str(root / ".pondux"))
+    monkeypatch.setenv("BUFFETT_DATA_DIR", str(root / ".buffett"))
+    assert data_dir() == root / ".pantheon"
+    monkeypatch.setenv("PANTHEON_DATA_DIR", str(tmp_path / "configured"))
+    assert data_dir() == tmp_path / "configured"
+    assert data_dir("--data-dir", str(tmp_path / "chosen")) == tmp_path / "chosen"
 
 
 def test_codex_entrypoint_without_api_dependencies(tmp_path):

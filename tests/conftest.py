@@ -11,5 +11,3 @@ def block_outbound_network(monkeypatch):
     monkeypatch.setattr(socket, "getaddrinfo", blocked)
     monkeypatch.setattr(socket.socket, "connect", blocked)
     monkeypatch.delenv("PANTHEON_SKILL_ROOT", raising=False)
-    monkeypatch.delenv("PONDUX_SKILL_ROOT", raising=False)
-    monkeypatch.delenv("BUFFETT_SKILL_ROOT", raising=False)

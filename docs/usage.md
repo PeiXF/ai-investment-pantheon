@@ -2,9 +2,9 @@
 
 ## 持久数据与恢复研究
 
-新安装默认在 `~/.pantheon/` 保存数据。在源码目录直接运行时默认使用项目下的 `.pantheon/`。默认路径会同时考虑 Pondux 的 `~/.pondux/` 或 `.pondux/`，以及更早的 AI Buffett 的 `~/.ai-buffett/` 或 `.buffett/`，依次优先使用已有研究数据库、SEC 联系文件、观察名单或目录的位置。几处条件相同时，按 AI Investment Pantheon、Pondux、AI Buffett 的顺序选用。用 `pantheon storage` 查看实际位置。
+新安装默认在 `~/.pantheon/` 保存数据。在源码目录直接运行时默认使用项目下的 `.pantheon/`。用 `pantheon storage` 查看实际位置。
 
-指定数据目录时，按 `--data-dir`、`PANTHEON_DATA_DIR`、`PONDUX_DATA_DIR`、`BUFFETT_DATA_DIR` 的顺序选用。`--db` 只覆盖 SQLite 文件路径。旧的 `pondux`、`buffett` 命令已移除，旧脚本需改用 `pantheon`。
+指定数据目录时，`--data-dir` 优先于 `PANTHEON_DATA_DIR`。`--db` 只覆盖 SQLite 文件路径。
 
 | 文件 | 内容 |
 | --- | --- |
@@ -14,11 +14,11 @@
 
 重开 Codex 后，可以直接说「更新上次的英伟达研究」。本地 `memos --codex` 能找回公司和原研究模式，`sync` 同步该公司的新增申报，`codex-prepare` 比较旧底稿和新证据。同一证据与研究设置会复用原有底稿，证据有变化时保存关联旧版的新底稿。用户未使用应用期间的最新申报可以在下一次同步时补齐；更长的历史区间可用 `sync --archive-since` 检查。
 
-已有底稿继续从原研究库读取，升级过程沿用原文件。若需要固定旧数据位置，用 `PANTHEON_DATA_DIR` 或 `--data-dir` 指向原来保存 `research.sqlite3` 的目录。更名后，旧版准备材料的研究指令可能与当前版本不同。若预检返回 `stale`，沿用同一数据库和研究范围重新准备。保持数据目录与 Skill 安装位置独立。备份前先退出监测及正在写入的研究进程，再备份整个数据目录。
+升级时研究库沿用原文件，已有底稿照常读取。数据不在默认位置时，用 `PANTHEON_DATA_DIR` 或 `--data-dir` 指向保存 `research.sqlite3` 的目录。旧版本生成的准备材料若在预检时返回 `stale`，沿用同一数据库和研究范围重新准备。保持数据目录与 Skill 安装位置独立。备份前先退出监测及正在写入的研究进程，再备份整个数据目录。
 
 ## 同步正式 SEC 数据
 
-SEC 联系方式依次读取 `SEC_USER_AGENT`、`pantheon storage` 所示的 `sec_contact_file` 和 AI Investment Pantheon 的内置值。`.pantheon/`、`.pondux/` 和 `.buffett/` 已加入 Git 忽略规则。示例使用 Apple 的 CIK。其他公司可先用 `pantheon resolve` 查询代码。观察名单支持含 `ticker,cik` 表头的 UTF-8 CSV。
+SEC 联系方式依次读取 `SEC_USER_AGENT`、`pantheon storage` 所示的 `sec_contact_file` 和 AI Investment Pantheon 的内置值。`.pantheon/` 已加入 Git 忽略规则。示例使用 Apple 的 CIK。其他公司可先用 `pantheon resolve` 查询代码。观察名单支持含 `ticker,cik` 表头的 UTF-8 CSV。
 
 ```sh
 pantheon sync 320193

@@ -44,7 +44,7 @@ jobs:
           python -B "$RUNNER_TEMP/pantheon-source/scripts/build_codex_marketplace.py" --check
           python -m venv "$RUNNER_TEMP/pantheon-venv"
           export PANTHEON_DATA_DIR="$RUNNER_TEMP/pantheon-data"
-          unset PONDUX_DATA_DIR BUFFETT_DATA_DIR PANTHEON_SKILL_ROOT PONDUX_SKILL_ROOT BUFFETT_SKILL_ROOT
+          unset PANTHEON_SKILL_ROOT
           "$RUNNER_TEMP/pantheon-venv/bin/python" -m pip install --no-deps "$RUNNER_TEMP"/pantheon-artifacts/*.whl
           cd "$RUNNER_TEMP"
           "$RUNNER_TEMP/pantheon-venv/bin/pantheon" doctor

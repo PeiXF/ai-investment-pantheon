@@ -190,7 +190,7 @@ Restart Claude Code. Automatic updates can be enabled in `/plugin` under **Marke
 
 [Codex updates and removal](docs/codex-installation.md#更新和卸载) · [Claude Code updates](https://code.claude.com/docs/en/plugins/install#keep-plugins-updated)
 
-For workspace-managed installation, ask your admin to sync the marketplace; local marketplace users should update their original source directory. The old standalone Codex Skill should be removed. Keep your existing data directory when updating.
+For workspace-managed installation, ask your admin to sync the marketplace; local marketplace users should update their original source directory. Keep your existing data directory when updating.
 
 New installs use `~/.pantheon/` (source-tree runs use `.pantheon/`). Run `pantheon storage` to confirm your path, or select one using `PANTHEON_DATA_DIR` or `--data-dir`. [Data recovery](docs/usage.md#持久数据与恢复研究)
 

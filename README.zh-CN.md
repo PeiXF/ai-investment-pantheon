@@ -190,7 +190,7 @@ claude plugin update pantheon@pantheon
 
 [Codex 更新与卸载](docs/codex-installation.md#更新和卸载) · [Claude Code 更新](https://code.claude.com/docs/en/plugins/install#keep-plugins-updated)
 
-工作区统一安装由管理员同步 Marketplace；本地 Marketplace 用户先更新原始源码目录。旧独立 Codex Skill 应移除。更新时保留原数据目录。
+工作区统一安装由管理员同步 Marketplace；本地 Marketplace 用户先更新原始源码目录。更新时保留原数据目录。
 
 新安装默认使用 `~/.pantheon/`，源码目录直接运行使用 `.pantheon/`。用 `pantheon storage` 核对路径，或通过 `PANTHEON_DATA_DIR`、`--data-dir` 指定数据目录。[数据恢复](docs/usage.md#持久数据与恢复研究)
 

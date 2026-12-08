@@ -27,10 +27,9 @@ def release_source(tmp_path, monkeypatch):
 def test_clean_release_is_reproducible(release_source, tmp_path):
     source, build_release = release_source
     private = (
-        ".git/config", ".env", ".pantheon/research.sqlite3", ".pondux/research.sqlite3", "docs/internal-review.md",
+        ".git/config", ".env", ".pantheon/research.sqlite3", "docs/internal-review.md",
         "Pantheon-release-readiness.md", "acceptance/evidence/real-fixtures/private.json",
-        "tests/fixtures/research.sqlite3", "skills/ai-buffett/SKILL.md", "plugins/ai-buffett/plugin.json",
-        "skills/pondux/SKILL.md", "plugins/pondux/plugin.json",
+        "tests/fixtures/research.sqlite3", "skills/retired/SKILL.md", "plugins/retired/plugin.json",
     )
     for name in private:
         path = source / name
