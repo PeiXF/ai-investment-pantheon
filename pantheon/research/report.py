@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 from .. import masters
 from ..edgar.sec import cutoff_argument, cutoff_display
+from ..finance.base_rates import years_label
 from ..finance.classification import CLASSES as CLASS_LABELS
 from ..masters import DEFAULT_MASTER
 from .business_check import render_lines as business_lines
@@ -26,8 +27,9 @@ DISCOUNT_BASIS_LABELS = {"sourced": "已核对：10 年期国债收益率加写�
 MODE_LABELS = {"screen": "初筛", "moat": "护城河", "financial": "财务核查", "full": "完整研究"}
 SUBSTANTIVE_COLLECTIONS = ("facts", "calculations", "passages", "capital_checks", "segment_facts")
 # Collections a report can cite. Quotes, yields, the company class, the reverse DCF, the cycle position, the financial
-# safety measures and the growth history are citable but never substantive support on their own.
-DERIVED_COLLECTIONS = ("classification", "expectations", "cycle", "safety", "growth")
+# safety measures, the growth history, the peer comparison and the base rates are citable but never substantive support
+# on their own.
+DERIVED_COLLECTIONS = ("classification", "expectations", "cycle", "safety", "growth", "peers", "base_rates")
 CITED_COLLECTIONS = (*SUBSTANTIVE_COLLECTIONS, "filings", "market", *DERIVED_COLLECTIONS)
 LINKED_HOSTS = {"www.sec.gov", "data.sec.gov", "sec.gov", "home.treasury.gov"}
 
@@ -126,10 +128,10 @@ def assess(draft, snapshot, mode, *, baseline_id=None, changed_ids=(), verified_
 
 
 def derived_ids(snapshot):
-    """A company class that could be formed, and the reverse DCF, cycle, safety, growth and peer records that were
-    calculated."""
+    """A company class that could be formed, and the reverse DCF, cycle, safety, growth, peer and base-rate records that
+    were calculated."""
     return ({row["id"] for row in snapshot.get("classification", ()) if row["status"] != "missing"}
-            | {row["id"] for kind in ("expectations", "cycle", "safety", "growth", "peers")
+            | {row["id"] for kind in ("expectations", "cycle", "safety", "growth", "peers", "base_rates")
                for row in snapshot.get(kind, ()) if row["status"] == "ok"})
 
 
@@ -277,6 +279,21 @@ def expectation_lines(record, evidence):
                  for cell in row["implied_growth"]]
         lines.append(f"| {_percent(row['discount_rate'])} | " + " | ".join(cells) + " |")
     lines.extend(("", "本节只是反向算术；预期偏高还是偏低，由研究正文结合证据判断。"))
+    return lines
+
+
+def base_rate_lines(record, evidence):
+    """How often companies of the same size reached the growth the price implies, with the sample's limits."""
+    if record["status"] != "ok":
+        return [_cited(f"基准概率：{record['reason']}。", [record["id"]], evidence)]
+    lines = [_cited(f"{record['reason']}。", [record["id"]], evidence)]
+    if spread := record.get("distribution"):
+        lines.append(_text("- 存续公司的收入复合增长：" + "、".join(
+            f"P{int(Decimal(key) * 100)} {_percent(value)}" for key, value in spread.items())))
+    lines.append(_text(f"- 样本：{record['version']} 版（{record['table_built_on']} 生成），"
+                       f"{years_label(*record['end_years'])}结束的 {record['horizon']} 年窗口；仍在申报但读不到收入的 "
+                       f"{record['revenue_unavailable']} 个窗口不计入比例"))
+    lines.extend(f"- {_text(note)}" for note in record["notes"])
     return lines
 
 
@@ -584,6 +601,8 @@ def render(document):
         _section(lines, "公司类别", *classification_lines(record, evidence))
     for record in snapshot.get("expectations", ()):
         _section(lines, "市场隐含预期", *expectation_lines(record, evidence))
+    for record in snapshot.get("base_rates", ()):
+        _section(lines, "基准概率", *base_rate_lines(record, evidence))
     if records := snapshot.get("cycle"):
         _section(lines, "公司自身的周期位置", *cycle_lines(records, evidence, snapshot.get("peers", ())))
     if records := snapshot.get("peers"):

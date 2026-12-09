@@ -41,6 +41,7 @@ PUBLIC_FILES = (
     "docs/roadmap.md",
     "docs/usage.md",
     "examples/us-large-cap.csv",
+    "scripts/build_base_rates.py",
     "scripts/build_codex_marketplace.py",
     "scripts/build_release.py",
     "scripts/codex_skill_cli.py",
