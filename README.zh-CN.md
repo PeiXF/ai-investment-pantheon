@@ -5,7 +5,7 @@
 <p align="center"><strong>多元投资视角，同一套证据标准。</strong></p>
 <p align="center">借鉴沃伦·巴菲特、查理·芒格等投资大师公开研究方法的 AI 投资委员会。<br>以 SEC 披露为证据，以可复算的财务分析为基础。</p>
 <p align="center">
-  <a href="CHANGELOG.md"><img alt="Version 2.8.0" src="https://img.shields.io/badge/Version-2.8.0-CFA15B"></a>
+  <a href="CHANGELOG.md"><img alt="Version 2.9.0" src="https://img.shields.io/badge/Version-2.9.0-CFA15B"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-142821"></a>
   <a href="#python-cli"><img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10%2B-CFA15B"></a>
   <a href="#codex-marketplace"><img alt="Codex" src="https://img.shields.io/badge/Codex-plugin-142821"></a>
@@ -108,7 +108,7 @@ pantheon storage
 | [`business-moat`](pantheon/skill_resources/specialists/) | 护城河、竞争优势的持续性与反证 |
 | [`financial-forensics`](pantheon/skill_resources/specialists/) | 盈利质量、正常化现金与重大资金义务 |
 | [`intrinsic-valuation`](pantheon/skill_resources/specialists/) | DCF、敏感性和安全边际 |
-| [`market-expectations`](pantheon/skill_resources/specialists/) | 价格隐含的预期，与历史增长和增长区间对照 |
+| [`market-expectations`](pantheon/skill_resources/specialists/) | 价格隐含的预期，与历史增长、增长区间和同规模公司的基准概率对照 |
 | [`growth-runway`](pantheon/skill_resources/specialists/) | 增长来源、再投资回报和交给估值的三档增速 |
 | [`industry-research`](pantheon/skill_resources/specialists/) | 与年报点名的对手和同 SIC 同行比较，以及行业所处的周期位置 |
 

@@ -75,7 +75,7 @@ pantheon/skill_resources/
 | `business-moat` | `specialists/business-moat/` | 0.4 | 护城河和反证，用同行对比（`N-`）检验优势是否带来超额回报，不给增长率 |
 | `financial-forensics` | `specialists/financial-forensics/` | 0.3.1 | 财务质量、正常化现金和义务，以及财务安全指标（`S-`）和净流动资产价值 |
 | `intrinsic-valuation` | `specialists/intrinsic-valuation/` | 0.4.1 | DCF 方法、折现率和增长的出处、按公司类别选方法（周期型的审慎和基准情景不高于全周期正常化现金，资产型另看净流动资产价值）和独立计算脚本 |
-| `market-expectations` | `specialists/market-expectations/` | 0.1.1 | 读反向 DCF，比较价格隐含的预期与历史增长和增长区间；只在有已核实报价时加载 |
+| `market-expectations` | `specialists/market-expectations/` | 0.2 | 读反向 DCF，比较价格隐含的预期与历史增长、增长区间和同规模公司的基准概率（`B-`）；只在有已核实报价时加载 |
 | `growth-runway` | `specialists/growth-runway/` | 0.1 | 读增长历史（`G-`），给增长来源、再投资回报、最先失效的条件和低、中、高三档增速 |
 | `industry-research` | `specialists/industry-research/` | 0.1 | 读同行对比（`N-`），给公司在同行中的位置、差距的来源和行业所处的周期位置 |
 | `evidence-review` | `reviewers/evidence-review/` | 0.1 | 逐条核对结论是否被所引证据支持，只在研究入口的复核步骤使用 |
@@ -147,9 +147,26 @@ python3 acceptance/evidence_review.py score work/review-cases.json work/review.j
 - **保存。** 每家点名对手和同 SIC 同行逐家同步 SEC 申报，失败的记下原因。名单存入同版新增的 `peer_set` 表，按公司、截止时点和年报编号查找；研究截止时点的最新年报变了，就要重新保存名单。
 - **比较。** 研究时 `N-` 只读名单，各家数值都用 `facts_at` 按研究截止时点读取：每家取期末日与公司最近财年期末最接近的财年（相同时取较新的），相差超过 92 天的标出，超过 400 天的（多为已停止申报）只列名单、不参与比较，记为 `stale_period`。截止前没有提交过 10-K 的同行（多为按 20-F 申报、用 IFRS 的境外发行人）记为 `no_10k`，有 10-K 但没有可用年度收入的记为 `no_annual_revenue`，都只列名单。指标为收入 3 年复合增长、利润率（营业利润，未申报时用税前利润）、毛利率和资产回报率。汇总记录给公司值、同行中位数、区间和排名，名单内收入份额（注明名单不等于行业），以及行业位置：各同行最近财年利润率在其自身历史区间位置的中位数，按周期位置的门槛分高位、中位、低位。有数据的同行少于 3 家时只列名单不比较。没有名单时 `N-` 只有一条 missing 记录，写明先运行 `peers-prepare` 和 `peers-save`。`N-` 可以引用但不算实质支持。
 
-公司类别和价格隐含的预期是程序算出的派生证据。`classification` 集合的 `K-` 由 [`pantheon/finance/classification.py`](../pantheon/finance/classification.py) 从时点一致的年度 SEC 数据算出：增长分档看最近 6 个财年，周期型看最多 10 个财年的利润率波幅和收入降幅；利润率波幅不低于 20 个百分点而收入降幅未达门槛时，`notices` 写明周期性未确认，条件表的 `cycle_unconfirmed` 由此成立。门槛集中在 `THRESHOLDS`，每条记录都带上所用门槛和书中区间，以便日后用 SEC 横截面校准后替换。`expectations` 集合的 `X-` 由 [`pantheon/finance/expectations.py`](../pantheon/finance/expectations.py) 用二分法反解 DCF，模型与随附 DCF 脚本相同，测试用正向脚本复算核对反解结果。两类记录可被引用但不算实质证据；`K-` 状态为 `missing`、`X-` 状态不是 `ok` 时不能支持核心论点或反证。估值的折现率出处由 [`pantheon/finance/valuation.py`](../pantheon/finance/valuation.py) 的 `attach_risk_free` 核对，`valuation_gaps` 把缺出处和尚未接入的方法写进底稿的完成度依据。按类别选方法的对照表在 `intrinsic-valuation` 的 `references/method-by-class.md`。
+公司类别和价格隐含的预期是程序算出的派生证据。`classification` 集合的 `K-` 由 [`pantheon/finance/classification.py`](../pantheon/finance/classification.py) 从时点一致的年度 SEC 数据算出：增长分档看最近 6 个财年，周期型看最多 10 个财年的利润率波幅和收入降幅；利润率波幅不低于 20 个百分点而收入降幅未达门槛时，`notices` 写明周期性未确认，条件表的 `cycle_unconfirmed` 由此成立。门槛集中在 `THRESHOLDS`，每条记录都带上所用门槛和书中区间，以便日后用 SEC 横截面校准后替换。`expectations` 集合的 `X-` 由 [`pantheon/finance/expectations.py`](../pantheon/finance/expectations.py) 用二分法反解 DCF，模型与随附 DCF 脚本相同，测试用正向脚本复算核对反解结果。`base_rates` 集合的 `B-` 由 [`pantheon/finance/base_rates.py`](../pantheon/finance/base_rates.py) 读随版本附带的全市场基准表（见下节），把 `X-` 的隐含增速与同规模公司的窗口比较，证据等级和授权跟随 `X-`。这些记录可被引用但不算实质证据；`K-` 状态为 `missing`、`X-` 和 `B-` 状态不是 `ok` 时不能支持核心论点或反证。估值的折现率出处由 [`pantheon/finance/valuation.py`](../pantheon/finance/valuation.py) 的 `attach_risk_free` 核对，`valuation_gaps` 把缺出处和尚未接入的方法写进底稿的完成度依据。按类别选方法的对照表在 `intrinsic-valuation` 的 `references/method-by-class.md`。
 
 保存底稿时，[`pantheon/research/audit.py`](../pantheon/research/audit.py) 统计每条结论（论点、反证、发现、商业快筛、定量结论、原文数字和大师专属字段）所引证据的等级，写入底稿的 `evidence_audit`。核心论点只有二级证据支持时，完成度为证据有限。报告在每条结论后标出证据等级，并单列「证据分级」。`pantheon audit` 按大师汇总已保存底稿的完成度、一级证据占比、缺少一级证据的结论、经证据复核的底稿数和复核不支持的结论，可用于长期跟踪研究质量。
+
+### 全市场基准表
+
+基准概率（`B-`）读随版本附带的 [`pantheon/finance/base_rate_table.py`](../pantheon/finance/base_rate_table.py)，研究时不下载。这个模块由 [`scripts/build_base_rates.py`](../scripts/build_base_rates.py) 生成，不要手改；采集在 [`pantheon/edgar/market.py`](../pantheon/edgar/market.py)，样本、窗口和门槛测量在 [`pantheon/finance/market_sample.py`](../pantheon/finance/market_sample.py)。
+
+- **数据。** XBRL frames 中 2011 年起每个日历年的收入（与研究相同的收入科目）、营业利润、税前利润、净利润和各公司的营业地址；季度 XBRL 申报索引中的年报（10-K、10-KT 及其修订）；SEC 按 SIC 6000–6799 列出的公司名单。三者按纽约日期缓存在单独的数据库，默认 `~/.pantheon/base-rates-cache.sqlite3`；中途因网络失败时，同一天重跑只补下载缺的部分。XBRL 约从 2011 年才覆盖全部公司，所以 10 年期限最早是 2021 年结束的窗口。
+- **样本。** frames 营业地址在美国、不在金融类 SIC 名单内，且该财年结束后 270 天内交了原始 10-K 或 10-KT 的公司年份。最后一条排除上市前的年份：frames 也收录注册声明和上市后年报里的比较数据，不排除就只会数到活到上市的公司。
+- **窗口。** 从起始年到 5 或 10 年后，收入优先取首末年都申报的同一科目，没有时各取第一个并记为拼接。末年有收入的记名义复合增长；末年之后没有再交原始 10-K 的记为期间退出；仍在申报但读不到收入的单列，不计入比例。按起始年收入在 5000 万、2.5 亿、10 亿、50 亿和 250 亿美元处分 6 档，每版中窗口少于 100 个的档并入相邻档。
+- **版本。** Y 版含 Y 年及以前结束的窗口，纽约时间 Y+1 年 10 月 1 日起可用，此时标为 Y 年的财年都已申报。研究按截止日取当时可用的最新一版，回溯研究不会读到之后的窗口。
+- **林奇门槛。** 同一样本中 2020 年起结束的公司年份按研究的分类方法测量，结果写入模块的 `CALIBRATION`：增长 7% 和 16%、利润率波幅 10 个百分点和 20 个百分点提示线、收入降幅 10% 各落在第几分位，以及按规模分档的结果。门槛本身仍在 `classification.THRESHOLDS`，改不改由维护者看过测量结果再定。
+
+每次发版前在能访问 SEC 的环境重建一次（约 120 MB、670 次请求，批量下载前先征得用户同意），检查摘要后随版本提交生成的模块：
+
+```sh
+python3 scripts/build_base_rates.py --plan
+python3 scripts/build_base_rates.py --summary base-rates-summary.md
+```
 
 ### 盲评对照
 
@@ -188,8 +205,6 @@ DCF 计算器的 SHA‑256 为 `5e5acb916b2194dd3238ae3b12c372e5eecb3a0597618a86
 以下能力需要先扩展证据模型或接入新的官方数据，暂未实现：
 
 - 费雪式的闲聊调研，作为“外部证据”能力接入，属三级证据，须先确认数据授权。
-- 行业研究。
-- 基准概率：用 SEC 全部申报公司（含已退市公司）的历史数据计算，避免幸存者偏差。XBRL 财务数据约从 2009 年起。
 - 组合的相关性和回撤：作为辅助指标，主指标仍是永久亏损风险。
 - 宏观数据：只作为估值输入，例如无风险利率和通胀，取自政府官方数据，不单独做宏观预测。
 
@@ -211,7 +226,7 @@ claude plugin validate ./plugins/pantheon --strict
 
 隔离的 Codex CLI 冒烟脚本使用临时用户目录和工作目录，验证本地目录与临时 Git 仓库的注册、安装、发现、更新和卸载，并在安装缓存中运行合成 DCF。Claude Code 的两条验证命令检查 Marketplace 和插件的清单与入口。离线检查覆盖路由文档、资源及 Python 的研究模式。
 
-离线测试不联网，看不出 SEC 线上格式的变化。发布前在能联网的环境运行 `pantheon doctor --check-sec`，六个 SEC 接口都要为 `ok`；类别为 `format` 的项目先修解析器再发布。测试和离线演示始终使用临时数据目录，不读写 `~/.pantheon`。 [Codex 安装说明](codex-installation.md) · [Claude Code 安装说明](../README.zh-CN.md#claude-code-marketplace)
+离线测试不联网，看不出 SEC 线上格式的变化。发布前按[全市场基准表](#全市场基准表)重建基准表，并在能联网的环境运行 `pantheon doctor --check-sec`，六个 SEC 接口都要为 `ok`；类别为 `format` 的项目先修解析器再发布。测试和离线演示始终使用临时数据目录，不读写 `~/.pantheon`。 [Codex 安装说明](codex-installation.md) · [Claude Code 安装说明](../README.zh-CN.md#claude-code-marketplace)
 
 ## 构建纯净版发布候选
 

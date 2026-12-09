@@ -1,5 +1,7 @@
 """EDGAR transport, observations, and atomic incremental ingestion."""
 
+import gzip
+import io
 import json
 import re
 import socket
@@ -60,7 +62,11 @@ INSTANCE_PATH = re.compile(
 LISTING_PATH = re.compile(r"/cgi-bin/browse-edgar\?action=getcompany&SIC=([0-9]{4})&owner=include&count=100"
                           r"&start=([0-9]{1,5})&output=atom")
 FRAME_PATH = re.compile(r"/api/xbrl/frames/us-gaap/([A-Za-z][A-Za-z0-9_]{0,199})/USD/(CY[0-9]{4})\.json")
+# One quarter of the EDGAR index of filings that carried XBRL, gzip-compressed: which company filed which form when.
+INDEX_PATH = re.compile(r"/Archives/edgar/full-index/([0-9]{4})/QTR([1-4])/xbrl\.gz")
 MAX_LISTING_BYTES = 8 * 1024 * 1024
+MAX_INDEX_BYTES = 16 * 1024 * 1024
+MAX_INDEX_TEXT_BYTES = 128 * 1024 * 1024
 MAX_JSON_BYTES = 64 * 1024 * 1024
 MAX_ARCHIVE_BYTES = 12 * 1024 * 1024
 MAX_INSTANCE_BYTES = 40 * 1024 * 1024
@@ -231,6 +237,21 @@ class SecHTTP:
         return self._fetch("https://www.sec.gov" + path, path, "application/atom+xml,application/xml,text/html",
                            MAX_LISTING_BYTES)
 
+    def get_index(self, path):
+        """One quarter of the EDGAR XBRL filing index, decompressed."""
+        if not INDEX_PATH.fullmatch(path):
+            raise ValueError("SEC 申报索引路径格式错误")
+        url = "https://www.sec.gov" + path
+        raw = self._fetch(url, path, "application/gzip,application/x-gzip,application/octet-stream", MAX_INDEX_BYTES)
+        try:
+            with gzip.GzipFile(fileobj=io.BytesIO(raw)) as file:
+                text = file.read(MAX_INDEX_TEXT_BYTES + 1)
+        except (OSError, EOFError):
+            raise SecRequestError(url, "response", "返回的申报索引不是有效的 gzip 文件，请检查代理或网络认证页面") from None
+        if len(text) > MAX_INDEX_TEXT_BYTES:
+            raise ValueError(f"SEC 申报索引解压后超过 {MAX_INDEX_TEXT_BYTES // 1024 // 1024} MiB：{path}")
+        return text
+
     def _fetch(self, url, path, accept, max_bytes):
         request = Request(url, headers={"User-Agent": self.user_agent, "Accept": accept})
         for attempt in range(self.attempts):
@@ -291,6 +312,14 @@ class SecFixture:
         if not listing:
             raise ValueError("SEC 行业公司列表路径格式错误")
         file = self.directory / "sic" / f"{listing[1]}-{listing[2]}.xml"
+        return file.read_bytes() if file.exists() else b""
+
+    def get_index(self, path):
+        index = INDEX_PATH.fullmatch(path)
+        if not index:
+            raise ValueError("SEC 申报索引路径格式错误")
+        # Fixtures keep the decompressed text; a quarter missing from them had no filings.
+        file = self.directory / "index" / f"{index[1]}-QTR{index[2]}.idx"
         return file.read_bytes() if file.exists() else b""
 
     def get_archive(self, path):

@@ -63,7 +63,7 @@ def parse_listing(raw):
     return [{"cik": cik, "name": name} for cik, name in companies.items()]
 
 
-def _cached(connection, key, today, fetch):
+def cached(connection, key, today, fetch):
     """A listing fetched on `today` (New York date), from the cache or from `fetch`, which returns (rows, source)."""
     row = connection.execute("SELECT rows, source, fetched_at FROM sec_listing WHERE key = ? AND fetched_on = ?",
                              (key, today)).fetchone()
@@ -88,19 +88,21 @@ def frame_path(tag, period):
 
 def frame_rows(data):
     """Each company's value in one frame response."""
-    return [{"cik": cik_number(item["cik"]), "value": str(item["val"]), "end": item.get("end"),
-             "accession": item.get("accn"), "name": item.get("entityName")}
+    return [{"cik": cik_number(item["cik"]), "value": str(item["val"]), "start": item.get("start"),
+             "end": item.get("end"), "accession": item.get("accn"), "name": item.get("entityName"),
+             "location": item.get("loc")}
             for item in data.get("data", ()) if int(item["cik"])]
 
 
-def companies(connection, client, sic, *, today):
-    """Every company the SEC lists under a four-digit SIC code, a page of PAGE_SIZE at a time."""
+def companies(connection, client, sic, *, today, max_pages=MAX_PAGES):
+    """Every company the SEC lists under a four-digit SIC code, a page of PAGE_SIZE at a time, up to `max_pages`."""
     if not SIC_CODE.fullmatch(sic or ""):
         raise ValueError(f"SIC 须是 4 位数字：{sic!r}")
+    key = f"sic:{sic}" if max_pages == MAX_PAGES else f"sic:{sic}:{max_pages}"
 
     def fetch():
         found = {}
-        for page in range(MAX_PAGES):
+        for page in range(max_pages):
             rows = parse_listing(client.get_listing(listing_path(sic, page * PAGE_SIZE)))
             for row in rows:
                 found.setdefault(row["cik"], row)
@@ -108,8 +110,9 @@ def companies(connection, client, sic, *, today):
                 break
         return list(found.values()), LISTING_SOURCE.format(sic=sic)
 
-    rows, source, fetched_at = _cached(connection, f"sic:{sic}", today, fetch)
-    return rows, {"key": f"sic:{sic}", "source": source, "fetched_at": fetched_at, "companies": len(rows)}
+    rows, source, fetched_at = cached(connection, key, today, fetch)
+    return rows, {"key": key, "source": source, "fetched_at": fetched_at, "companies": len(rows),
+                  "complete": len(rows) < max_pages * PAGE_SIZE}
 
 
 def frame_period(start, end):
@@ -132,7 +135,7 @@ def frame(connection, client, tag, period, *, today):
             raise
         return frame_rows(data), SEC + path
 
-    rows, source, fetched_at = _cached(connection, f"frame:{tag}:{period}", today, fetch)
+    rows, source, fetched_at = cached(connection, f"frame:{tag}:{period}", today, fetch)
     return rows, {"key": f"frame:{tag}:{period}", "source": source, "fetched_at": fetched_at, "companies": len(rows)}
 
 

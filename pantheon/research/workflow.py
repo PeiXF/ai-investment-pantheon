@@ -11,7 +11,7 @@ from ..edgar.facts import CAPEX_FORMULAS, CFO, compact_fact, context_key, facts_
 from ..edgar import dimensions
 from ..edgar.filing_text import DIMENSION_MODES, cached_excerpts
 from ..edgar.sec import EARNINGS_FORMS, PERIODIC_FORMS, cik_number, cutoff_time, is_earnings_announcement
-from ..finance import classification, cycle, expectations, growth, owner_earnings, peers, safety
+from ..finance import base_rates, classification, cycle, expectations, growth, owner_earnings, peers, safety
 from ..finance.classification import CLASSES
 from ..finance.capital_review import build as build_capital_review
 from ..finance.valuation import attach_cycle, attach_growth, attach_risk_free, plan, valuation_gaps
@@ -80,7 +80,10 @@ GROWTH_INSTRUCTIONS = """
 evidence.growth 的 G- 条目是程序复算的增长历史：收入复合增长（windows 列出最近 3 年、5 年，history 列出逐年增速），毛利率、营业利润率、研发费用率和销售管理费用率的逐年走势（change 是最近财年减首年），可持续增长代理（增量资本回报 × 再投资率，取自 R- 核查），快速增长和稳定增长型有已核实报价时另有 PEG（三级证据）。这些都是历史，不是预测。
 """
 EXPECTATIONS_INSTRUCTIONS = """
-evidence.expectations 的 X- 条目是程序复算的反向 DCF：value 是价格隐含的预测期年增速，historical_growth 是 K- 给出的历史复合增长，implied_years_at_historical_growth 是历史增速须延续的年数，implied_return_at_historical_growth 是历史增速延续时价格隐含的年回报，hurdle_rate 是情景折现率，sensitivity 是不同折现率和终值增速下的隐含增速。status 为 price_unverified 时价格结论写“价格未核实”。只把隐含预期与历史增长比较，判断预期偏高、合理、偏低或无法判断，并写明依据；不据此给内在价值。
+evidence.expectations 的 X- 条目是程序复算的反向 DCF：value 是价格隐含的预测期年增速，historical_growth 是 K- 给出的历史复合增长，implied_years_at_historical_growth 是历史增速须延续的年数，implied_return_at_historical_growth 是历史增速延续时价格隐含的年回报，hurdle_rate 是情景折现率，sensitivity 是不同折现率和终值增速下的隐含增速。growth_range 有值时是情景所引增长区间的三档增速，range_position_label 写明隐含增速低于、落在还是高于区间。status 为 price_unverified 时价格结论写“价格未核实”。把隐含预期与历史增长、增长区间和有 B- 时的基准概率比较，判断预期偏高、合理、偏低或无法判断，并写明依据；不据此给内在价值。
+"""
+BASE_RATES_INSTRUCTIONS = """
+evidence.base_rates 的 B- 条目是程序从全市场样本算出的基准概率：与公司最近财年收入同一规模档（bucket）的美国非金融 10-K 公司，在与反向 DCF 预测年数相同的窗口里，收入名义复合增长达到 threshold（X- 的价格隐含增速）的比例。achieved、not_achieved、exited 是达到、未达到和期间退出的窗口数；share_achieved 等是占全部样本的比例，survivor_share_achieved 只算存续公司，survivor_percentile 是隐含增速在存续公司增长中的分位；distribution 是存续公司增长的分位数；revenue_unavailable 是仍在申报但读不到收入、不计入比例的窗口。version、end_years 和 notes 写明样本、版本和局限。反向 DCF 解出的是现金增长，只有利润率不变时才与收入增长可比，引用时写明这一点；基准概率是外部参照，不单独决定预期偏高还是偏低。status 为 missing 时写明缺什么。
 """
 CYCLE_INSTRUCTIONS = """
 evidence.cycle 的 P- 条目是程序复算的周期位置：最近一个财年的利润率和资产回报率处在公司自身最多十个连续财年区间的什么位置；kind 为 cycle_normalized 的一条是全周期正常化现金，即自身历史现金率的平均乘以最近财年收入，latest_cash 是最近财年实际现金。range_position 为 0 表示历史最低、1 表示历史最高，position_label 是按 thresholds 给出的高位、中位、低位或无波动，low、high、history 列出各财年数值，income_tag 写明用的是营业利润还是税前利润。这些只比较公司自身历史；行业所处位置看 evidence.peers 中同行对比（N-）的 industry_position，没有可用的同行对比时写明行业位置待补。status 为 missing 时写明无法判断周期位置。
@@ -374,6 +377,7 @@ def _shared_evidence(connection, skills, cik, as_of, mode, spec):
         if outlook := valuation.get("expectations_spec"):
             evidence["expectations"] = [expectations.build(outlook, valuation, quote, rate,
                                                            evidence["classification"][0])]
+            evidence["base_rates"] = [base_rates.build(connection, cik, cutoff, evidence["expectations"][0])]
     return cutoff, evidence, filings, snapshot_hash, capital_review, valuation
 
 
@@ -405,6 +409,8 @@ def _method_instructions(skills, profile, mode, evidence, valuation, capital_rev
         instructions += "\n" + market.INSTRUCTIONS
     if evidence.get("expectations"):
         instructions += "\n" + EXPECTATIONS_INSTRUCTIONS
+    if evidence.get("base_rates"):
+        instructions += "\n" + BASE_RATES_INSTRUCTIONS
     if "cycle" in evidence:
         instructions += "\n" + CYCLE_INSTRUCTIONS
     if "peers" in evidence:
